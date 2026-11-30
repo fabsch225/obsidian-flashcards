@@ -210,7 +210,9 @@
 /* keep wide content inside the screen on phones */
 .hfc-card img,
 .hfc-card video,
-.hfc-card svg { max-width: 100%; height: auto; }
+.hfc-card .mermaid svg { max-width: 100%; height: auto; }
+.hfc-card .mermaid { overflow-x: auto; }
+.hfc-callout-tag { text-transform: capitalize; }
 .hfc-card mjx-container[display="true"],
 .hfc-card .math-block,
 .hfc-card pre,

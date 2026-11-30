@@ -36,11 +36,18 @@ export interface ParserOptions {
 	cardClass: string;
 	/** class token that marks a section of question/answer cards */
 	sectionClass: string;
+	/**
+	 * If the whole answer is one callout, drop the callout syntax:
+	 * "> [!theorem] Title\n> text" -> "text". The callout title becomes the
+	 * question if the card has no title attribute.
+	 */
+	unwrapCallouts: boolean;
 }
 
 export const DEFAULT_PARSER_OPTIONS: ParserOptions = {
 	cardClass: "card",
 	sectionClass: "card-section",
+	unwrapCallouts: true,
 };
 
 export type CardKind = "card" | "section";
@@ -61,6 +68,8 @@ export interface ParsedCard {
 	deck?: string;
 	/** 1-based index among cards with identical title in this file */
 	ord: number;
+	/** callout type if the answer was an unwrapped callout (e.g. "theorem") */
+	callout?: string;
 }
 
 export interface ParseWarning {
@@ -79,6 +88,34 @@ const ANY_CLOSE_DIV = /<\/div\s*>/gi;
 const ATTR = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`,]+)))?/g;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+/** "> [!type]+ Title" (Obsidian) — "[type]" without "!" is accepted as well */
+const CALLOUT_HEAD = /^ {0,3}>[ \t]*\[!?([A-Za-z][\w-]*)\][+-]?(?:[ \t]+(.*?))?[ \t]*$/;
+const QUOTE_LINE = /^ {0,3}>/;
+
+export interface UnwrappedCallout {
+	type: string;
+	title?: string;
+	body: string;
+}
+
+/**
+ * Returns the content of `md` if it consists of exactly one callout, else null.
+ * One level of "> " is removed, so nested callouts inside are kept intact.
+ */
+export function unwrapCallout(md: string): UnwrappedCallout | null {
+	const lines = trimBlankLines(md.split("\n"));
+	if (lines.length === 0) return null;
+	const head = CALLOUT_HEAD.exec(lines[0]);
+	if (!head) return null;
+	// a blank (non-quoted) line would end the callout -> more than one block
+	if (!lines.every((l) => QUOTE_LINE.test(l))) return null;
+	const inner = lines.slice(1).map((l) => l.replace(/^ {0,3}> ?/, ""));
+	return {
+		type: head[1].toLowerCase(),
+		title: head[2]?.trim() || undefined,
+		body: trimBlankLines(inner).join("\n"),
+	};
+}
 
 export function parseAttributes(src: string): Record<string, string> {
 	const out: Record<string, string> = {};
@@ -167,7 +204,8 @@ interface Block {
 	inner: { text: string; line: number }[];
 }
 
-export function parseCards(source: string, opts: ParserOptions = DEFAULT_PARSER_OPTIONS): ParseResult {
+export function parseCards(source: string, options: Partial<ParserOptions> = {}): ParseResult {
+	const opts: ParserOptions = { ...DEFAULT_PARSER_OPTIONS, ...options };
 	const lines = source.split(/\r?\n/);
 	const mask = maskedLines(lines);
 	const warnings: ParseWarning[] = [];
@@ -242,7 +280,13 @@ export function parseCards(source: string, opts: ParserOptions = DEFAULT_PARSER_
 			block.inner.push({ text: lines[j], line: j });
 		}
 		if (block.closeLine < 0) {
-			warnings.push({ line: i, message: "Unclosed card tag: missing </div>. Block ignored." });
+			const bare = lines.findIndex((l, k) => k > i && !mask[k] && /^\s*<div\s*>\s*$/i.test(l));
+			warnings.push({
+				line: i,
+				message:
+					"Unclosed card tag: missing </div>. Block ignored." +
+					(bare >= 0 ? ` Line ${bare + 1} has "<div>" – did you mean "</div>"?` : ""),
+			});
 			i++;
 			continue;
 		}
@@ -265,16 +309,27 @@ export function parseCards(source: string, opts: ParserOptions = DEFAULT_PARSER_
 	const cards: ParsedCard[] = [];
 	for (const b of blocks) {
 		if (b.kind === "card") {
-			const title = attr(b.attrs, "title");
+			let title = attr(b.attrs, "title");
+			let body = trimBlankLines(b.inner.map((l) => l.text)).join("\n");
+			let callout: string | undefined;
+			const u = opts.unwrapCallouts ? unwrapCallout(body) : null;
+			if (u) {
+				body = u.body;
+				callout = u.type;
+				title ??= u.title;
+			}
 			if (!title) {
-				warnings.push({ line: b.openLine, message: 'Card without title attribute: add title="..."; ignored.' });
+				warnings.push({
+					line: b.openLine,
+					message: 'Card without title: add title="..." (or start the answer with a titled callout); ignored.',
+				});
 				continue;
 			}
-			const body = trimBlankLines(b.inner.map((l) => l.text)).join("\n");
 			cards.push({
 				kind: "card",
 				title,
 				body,
+				callout,
 				line: b.openLine,
 				endLine: b.closeLine,
 				explicitId: attr(b.attrs, "id"),
@@ -282,7 +337,7 @@ export function parseCards(source: string, opts: ParserOptions = DEFAULT_PARSER_
 				ord: 0,
 			});
 		} else {
-			cards.push(...sectionCards(b, mask, warnings));
+			cards.push(...sectionCards(b, mask, warnings, opts));
 		}
 	}
 
@@ -297,7 +352,7 @@ export function parseCards(source: string, opts: ParserOptions = DEFAULT_PARSER_
 	return { cards, warnings };
 }
 
-function sectionCards(b: Block, mask: boolean[], warnings: ParseWarning[]): ParsedCard[] {
+function sectionCards(b: Block, mask: boolean[], warnings: ParseWarning[], opts: ParserOptions): ParsedCard[] {
 	const headings: { idx: number; level: number; title: string }[] = [];
 	b.inner.forEach((l, idx) => {
 		if (mask[l.line]) return;
@@ -317,7 +372,13 @@ function sectionCards(b: Block, mask: boolean[], warnings: ParseWarning[]): Pars
 		const next = headings.find((o) => o.idx > h.idx && o.level <= level);
 		const endIdx = next ? next.idx : b.inner.length;
 		const bodyLines = b.inner.slice(h.idx + 1, endIdx);
-		const body = trimBlankLines(bodyLines.map((l) => l.text)).join("\n");
+		let body = trimBlankLines(bodyLines.map((l) => l.text)).join("\n");
+		let callout: string | undefined;
+		const u = opts.unwrapCallouts ? unwrapCallout(body) : null;
+		if (u) {
+			body = u.body;
+			callout = u.type;
+		}
 		if (!h.title) {
 			warnings.push({ line: b.inner[h.idx].line, message: "Empty heading in card section; ignored." });
 			return;
@@ -331,6 +392,7 @@ function sectionCards(b: Block, mask: boolean[], warnings: ParseWarning[]): Pars
 			endLine: last,
 			deck,
 			ord: 0,
+			callout,
 		});
 	});
 	return out;
@@ -345,7 +407,8 @@ export function normalizeTitle(t: string): string {
  * ensures a blank line after every opening card tag and before every closing tag.
  * Returns the new source (unchanged if nothing to fix).
  */
-export function normalizeMarkup(source: string, opts: ParserOptions = DEFAULT_PARSER_OPTIONS): string {
+export function normalizeMarkup(source: string, options: Partial<ParserOptions> = {}): string {
+	const opts: ParserOptions = { ...DEFAULT_PARSER_OPTIONS, ...options };
 	const nl = source.includes("\r\n") ? "\r\n" : "\n";
 	const lines = source.split(/\r?\n/);
 	const mask = maskedLines(lines);

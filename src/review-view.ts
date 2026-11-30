@@ -1,4 +1,14 @@
-import { Component, ItemView, MarkdownRenderer, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
+import {
+	Component,
+	finishRenderMath,
+	ItemView,
+	Keymap,
+	MarkdownRenderer,
+	Platform,
+	setIcon,
+	TFile,
+	type WorkspaceLeaf,
+} from "obsidian";
 import type HtmlFlashcardsPlugin from "./main";
 import { buildQueue, counts, deckTree, type IndexedCard, inScope, type Scope } from "./queue";
 import { type Grade, type Preview, previewAll, Rating, State } from "./scheduler";
@@ -31,6 +41,8 @@ export class ReviewView extends ItemView {
 	private session: Session | null = null;
 	private renderComp: Component | null = null;
 	private lastNote: string | null = null;
+	private cardEl: HTMLElement | null = null;
+	private footEl: HTMLElement | null = null;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -64,7 +76,39 @@ export class ReviewView extends ItemView {
 			}),
 		);
 		this.registerDomEvent(window, "keydown", (e) => this.onKey(e));
+		// internal links inside rendered cards: open in a new tab, keep the session
+		this.registerDomEvent(this.contentEl, "click", (e) => {
+			const a = (e.target as HTMLElement).closest?.("a.internal-link") as HTMLAnchorElement | null;
+			if (!a) return;
+			e.preventDefault();
+			const href = a.getAttribute("data-href") ?? a.getAttribute("href") ?? "";
+			void this.app.workspace.openLinkText(href, this.currentPath(), Keymap.isModEvent(e) || "tab");
+		});
+		this.registerDomEvent(this.contentEl, "mouseover", (e) => {
+			const a = (e.target as HTMLElement).closest?.("a.internal-link") as HTMLAnchorElement | null;
+			if (!a) return;
+			this.app.workspace.trigger("hover-link", {
+				event: e,
+				source: REVIEW_VIEW,
+				hoverParent: this,
+				targetEl: a,
+				linktext: a.getAttribute("data-href") ?? a.getAttribute("href") ?? "",
+				sourcePath: this.currentPath(),
+			});
+		});
 		this.showHome();
+	}
+
+	private currentPath(): string {
+		const id = this.session?.current;
+		return (id && this.plugin.getCard(id)?.path) || "";
+	}
+
+	/** Renders markdown exactly like a note (math, code highlighting, callouts, mermaid, plugin code blocks). */
+	private async renderMarkdown(md: string, el: HTMLElement, sourcePath: string) {
+		if (!this.renderComp) return;
+		await MarkdownRenderer.render(this.app, md, el, sourcePath, this.renderComp);
+		await finishRenderMath();
 	}
 
 	async onClose() {
@@ -212,7 +256,10 @@ export class ReviewView extends ItemView {
 		const rec = this.plugin.data.cards[s.current];
 		s.previews = previewAll(this.plugin.scheduler, rec.fsrs, new Date());
 		s.revealed = true;
-		this.renderStudy();
+		// only append the answer: the question (and e.g. a mermaid diagram in it) is not re-rendered
+		const ic = this.plugin.getCard(s.current);
+		if (this.cardEl && ic) this.renderBack(this.cardEl, ic);
+		this.renderFoot();
 	}
 
 	private async grade(g: Grade) {
@@ -298,20 +345,30 @@ export class ReviewView extends ItemView {
 
 		const scroller = root.createDiv({ cls: "hfc-scroll" });
 		const cardEl = scroller.createDiv({ cls: "hfc-card" });
+		this.cardEl = cardEl;
 		this.renderSource(cardEl, ic);
 		const front = cardEl.createDiv({ cls: "hfc-front markdown-rendered" });
-		void MarkdownRenderer.render(this.app, ic.card.title, front, ic.path, this.renderComp);
-
-		if (s.revealed) {
-			cardEl.createEl("hr", { cls: "hfc-divider" });
-			const backEl = cardEl.createDiv({ cls: "hfc-back markdown-rendered" });
-			if (ic.card.body.trim()) void MarkdownRenderer.render(this.app, ic.card.body, backEl, ic.path, this.renderComp);
-			else backEl.createEl("p", { cls: "hfc-muted", text: "(empty answer)" });
-			window.requestAnimationFrame(() => backEl.scrollIntoView({ block: "nearest", behavior: "smooth" }));
-		}
+		void this.renderMarkdown(ic.card.title, front, ic.path);
+		if (s.revealed) this.renderBack(cardEl, ic);
 
 		// bottom controls (thumb reach on phones)
-		const foot = root.createDiv({ cls: "hfc-foot" });
+		this.footEl = root.createDiv({ cls: "hfc-foot" });
+		this.renderFoot();
+	}
+
+	private renderBack(cardEl: HTMLElement, ic: IndexedCard) {
+		cardEl.createEl("hr", { cls: "hfc-divider" });
+		const backEl = cardEl.createDiv({ cls: "hfc-back markdown-rendered" });
+		if (ic.card.body.trim()) void this.renderMarkdown(ic.card.body, backEl, ic.path);
+		else backEl.createEl("p", { cls: "hfc-muted", text: "(empty answer)" });
+		window.requestAnimationFrame(() => backEl.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+	}
+
+	private renderFoot() {
+		const s = this.session;
+		const foot = this.footEl;
+		if (!s || !foot) return;
+		foot.empty();
 		if (!s.revealed) {
 			const btn = foot.createEl("button", { cls: "hfc-primary hfc-reveal", text: "Show answer" });
 			if (!Platform.isMobile) btn.createSpan({ cls: "hfc-kbd", text: "Space" });
@@ -338,6 +395,7 @@ export class ReviewView extends ItemView {
 			void this.plugin.openCardSource(ic);
 		};
 		src.createSpan({ cls: "hfc-deck-tag", text: ic.deck });
+		if (ic.card.callout) src.createSpan({ cls: "hfc-deck-tag hfc-callout-tag", text: ic.card.callout });
 		const st = this.plugin.data.cards[ic.id]?.fsrs.state;
 		if (st === State.New) src.createSpan({ cls: "hfc-state hfc-c-new", text: "new" });
 	}
@@ -362,6 +420,8 @@ export class ReviewView extends ItemView {
 	}
 
 	private clearRender() {
+		this.cardEl = null;
+		this.footEl = null;
 		if (this.renderComp) {
 			this.removeChild(this.renderComp);
 			this.renderComp = null;

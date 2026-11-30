@@ -44,6 +44,45 @@ The card level is the **shallowest heading level found inside the section**, so 
 section works unchanged whether it sits under `#`, `##` or `###`. A card's answer
 runs until the next heading of the same or a shallower level, or until `</div>`.
 
+### Callouts
+
+If an answer consists of exactly **one** callout, only the callout's content is
+shown. The callout syntax is dropped, so theorem/definition callouts can stay in
+the note:
+
+```markdown
+<div class="card" title="State Seifert and Van Kampen">
+
+> [!theorem] Seifert and Van Kampen
+> Let $X = U \cup V$ with $U, V, U\cap V$ open and path-connected. Then
+> $$\pi_1(X) \cong \pi_1(U) *_{\pi_1(U\cap V)} \pi_1(V)$$
+
+</div>
+```
+
+→ Q: *State Seifert and Van Kampen*, A: *Let X = … Then π₁(X) ≅ …*
+
+- Without a `title` attribute, the callout title becomes the question
+  (`<div class="card">` + `> [!theorem] Seifert and Van Kampen`).
+- `[!type]`, `[type]` and the fold markers `+`/`-` are accepted. Obsidian itself
+  renders a callout **only** with the `!`; without it the note shows a plain quote.
+- Nested callouts inside the answer, and callouts that are only part of an
+  answer, are kept and rendered as callouts.
+- Works the same in card sections. It can be switched off in the settings.
+
+### Rendering
+
+Front and back go through Obsidian's own markdown renderer, the same pipeline as
+Reading view. That covers MathJax (`$…$`, `$$…$$`, also in the `title`), code
+blocks with syntax highlighting and copy button, callouts, embeds `![[…]]`,
+mermaid, and the code blocks of other plugins (Dataview, TikZJax, …) that
+register a markdown code-block processor. Internal links open in a new tab and
+show hover previews. Revealing the answer leaves the already rendered question
+untouched.
+
+Inside the `title` attribute, write `"` as `&quot;` or use single quotes
+`title='…'`.
+
 ### Rules
 
 | Rule | Reason |
@@ -162,3 +201,8 @@ lib/ts-fsrs         git submodule (FSRS)
 - Two devices reviewing at the same time without syncing in between produce a sync
   conflict on the JSON file, as with any single-file database.
 - No cloze or reverse cards yet.
+- A body that is one `>` quote starting with `[word]` (e.g. `> [1] Hatcher, p. 43`)
+  is taken for a callout without `!` and unwrapped; disable *Unwrap callouts* if
+  that happens.
+- Plugins whose renderers need the note's line numbers (`getSectionInfo`) get
+  `null` in the review view, as they do in hover previews.

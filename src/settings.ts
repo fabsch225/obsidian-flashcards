@@ -5,6 +5,7 @@ import { DEFAULT_SCHEDULER_SETTINGS, type SchedulerSettings } from "./scheduler"
 export interface Settings extends SchedulerSettings {
 	cardClass: string;
 	sectionClass: string;
+	unwrapCallouts: boolean;
 	/** frontmatter key that sets the deck of all cards of a note */
 	deckProperty: string;
 	newPerDay: number;
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	...DEFAULT_SCHEDULER_SETTINGS,
 	cardClass: "card",
 	sectionClass: "card-section",
+	unwrapCallouts: true,
 	deckProperty: "flashcards-deck",
 	newPerDay: 20,
 	learnAheadMinutes: 20,
@@ -81,6 +83,15 @@ export class SettingsTab extends PluginSettingTab {
 		new Setting(containerEl).setName("Markup").setHeading();
 		text("Card class", 'class token of a single card: <div class="card" title="…">', "cardClass", true);
 		text("Section class", 'class token of a question/answer section: <div class="card-section">', "sectionClass", true);
+		new Setting(containerEl)
+			.setName("Unwrap callouts")
+			.setDesc("if an answer is a single callout (> [!theorem] …), show only its content; the callout title is used as question when the card has no title")
+			.addToggle((t) =>
+				t.setValue(p.settings.unwrapCallouts).onChange(async (v) => {
+					p.settings.unwrapCallouts = v;
+					await p.saveSettings(true);
+				}),
+			);
 		text("Deck property", "frontmatter key that sets the deck for every card of a note", "deckProperty", true);
 		new Setting(containerEl)
 			.setName("Excluded folders")

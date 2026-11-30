@@ -154,3 +154,59 @@ describe("normalizeMarkup", () => {
 		expect(normalizeMarkup(normalizeMarkup(src))).toBe(normalizeMarkup(src));
 	});
 });
+
+describe("callouts", () => {
+	it("reduces a card whose answer is a callout to the callout content", () => {
+		const src = [
+			'<div class="card" title="State Seifert and Van Kampen">',
+			"",
+			"> [!theorem] Seifert and Van Kampen",
+			"> Let $X = U \\cup V$ with $U, V, U \\cap V$ open and path-connected. Then",
+			"> $$\\pi_1(X) \\cong \\pi_1(U) *_{\\pi_1(U \\cap V)} \\pi_1(V)$$",
+			">",
+			"> > [!note] nested callouts survive",
+			"> > inner",
+			"",
+			"</div>",
+		].join("\n");
+		const [c] = parseCards(src).cards;
+		expect(c.title).toBe("State Seifert and Van Kampen");
+		expect(c.callout).toBe("theorem");
+		expect(c.body).toBe(
+			[
+				"Let $X = U \\cup V$ with $U, V, U \\cap V$ open and path-connected. Then",
+				"$$\\pi_1(X) \\cong \\pi_1(U) *_{\\pi_1(U \\cap V)} \\pi_1(V)$$",
+				"",
+				"> [!note] nested callouts survive",
+				"> inner",
+			].join("\n"),
+		);
+	});
+
+	it("accepts [type] without '!', foldable markers and uses the callout title as fallback question", () => {
+		const src = '<div class="card">\n\n> [theorem]- Seifert and Van Kampen\n> body\n\n</div>';
+		const [c] = parseCards(src).cards;
+		expect([c.title, c.body, c.callout]).toEqual(["Seifert and Van Kampen", "body", "theorem"]);
+	});
+
+	it("keeps callouts that are only part of the answer, and can be disabled", () => {
+		const mixed = '<div class="card" title="Q">\n\nintro\n\n> [!note] x\n> y\n\n</div>';
+		expect(parseCards(mixed).cards[0].body).toBe("intro\n\n> [!note] x\n> y");
+		const two = '<div class="card" title="Q">\n\n> [!a] x\n> y\n\n> [!b] z\n\n</div>';
+		expect(parseCards(two).cards[0].callout).toBeUndefined();
+		const one = '<div class="card" title="Q">\n\n> [!a] x\n> y\n\n</div>';
+		expect(parseCards(one, { unwrapCallouts: false }).cards[0].body).toBe("> [!a] x\n> y");
+	});
+
+	it("unwraps callouts in card sections", () => {
+		const src = '<div class="card-section">\n\n## Q\n> [!proof]\n> because\n\n</div>';
+		expect(parseCards(src).cards[0]).toMatchObject({ title: "Q", body: "because", callout: "proof" });
+	});
+
+	it("hints at '<div>' used as closing tag", () => {
+		const src = '<div class="card" title="Q">\n> [!theorem] T\n> body\n<div>';
+		const { cards, warnings } = parseCards(src);
+		expect(cards).toEqual([]);
+		expect(warnings[0].message).toContain('Line 4 has "<div>"');
+	});
+});

@@ -95,7 +95,11 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 	private debouncedFullScan = debounce(() => void this.fullScan(), 800, true);
 
 	parserOptions(): ParserOptions {
-		return { cardClass: this.settings.cardClass || "card", sectionClass: this.settings.sectionClass || "card-section" };
+		return {
+			cardClass: this.settings.cardClass || "card",
+			sectionClass: this.settings.sectionClass || "card-section",
+			unwrapCallouts: this.settings.unwrapCallouts,
+		};
 	}
 
 	// ----------------------------------------------------------- review data
