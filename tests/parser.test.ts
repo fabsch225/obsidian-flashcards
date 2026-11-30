@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { normalizeMarkup, parseAttributes, parseCards } from "../src/parser";
 
 describe("parseAttributes", () => {
-	it("handles quotes, unquoted and comma separated attributes", () => {
-		expect(parseAttributes(` class=implicit-card, title="Define a Covering map"`)).toEqual({
-			class: "implicit-card",
+	it("handles double, single and unquoted values", () => {
+		expect(parseAttributes(` class=card title="Define a Covering map"`)).toEqual({
+			class: "card",
 			title: "Define a Covering map",
 		});
 		expect(parseAttributes(` class='card x' data-deck="Topo/Cov" title="a &quot;b&quot;"`)).toEqual({
@@ -183,10 +183,16 @@ describe("callouts", () => {
 		);
 	});
 
-	it("accepts [type] without '!', foldable markers and uses the callout title as fallback question", () => {
-		const src = '<div class="card">\n\n> [theorem]- Seifert and Van Kampen\n> body\n\n</div>';
+	it("accepts fold markers and uses the callout title as fallback question", () => {
+		const src = '<div class="card">\n\n> [!theorem]- Seifert and Van Kampen\n> body\n\n</div>';
 		const [c] = parseCards(src).cards;
 		expect([c.title, c.body, c.callout]).toEqual(["Seifert and Van Kampen", "body", "theorem"]);
+	});
+
+	it("treats a plain quote starting with [x] as a quote, not a callout", () => {
+		const src = '<div class="card" title="Q">\n\n> [1] Hatcher, p. 43\n\n</div>';
+		const [c] = parseCards(src).cards;
+		expect([c.body, c.callout]).toEqual(["> [1] Hatcher, p. 43", undefined]);
 	});
 
 	it("keeps callouts that are only part of the answer, and can be disabled", () => {

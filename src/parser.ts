@@ -85,11 +85,11 @@ export interface ParseResult {
 const OPEN_DIV = /<div\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i;
 const ANY_OPEN_DIV = /<div\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
 const ANY_CLOSE_DIV = /<\/div\s*>/gi;
-const ATTR = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`,]+)))?/g;
+const ATTR = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-/** "> [!type]+ Title" (Obsidian) — "[type]" without "!" is accepted as well */
-const CALLOUT_HEAD = /^ {0,3}>[ \t]*\[!?([A-Za-z][\w-]*)\][+-]?(?:[ \t]+(.*?))?[ \t]*$/;
+/** Obsidian callout header: "> [!type]" with optional fold marker and title */
+const CALLOUT_HEAD = /^ {0,3}>[ \t]*\[!([A-Za-z][\w-]*)\][+-]?(?:[ \t]+(.*?))?[ \t]*$/;
 const QUOTE_LINE = /^ {0,3}>/;
 
 export interface UnwrappedCallout {
@@ -119,9 +119,7 @@ export function unwrapCallout(md: string): UnwrappedCallout | null {
 
 export function parseAttributes(src: string): Record<string, string> {
 	const out: Record<string, string> = {};
-	// tolerate comma separated attributes:  class=card, title="..."
-	const cleaned = src.replace(/,(?=\s*[a-zA-Z_:])/g, " ");
-	for (const m of cleaned.matchAll(ATTR)) {
+	for (const m of src.matchAll(ATTR)) {
 		const name = m[1].toLowerCase();
 		const value = m[2] ?? m[3] ?? m[4] ?? "";
 		if (!(name in out)) out[name] = decodeEntities(value);

@@ -64,8 +64,8 @@ the note:
 
 - Without a `title` attribute, the callout title becomes the question
   (`<div class="card">` + `> [!theorem] Seifert and Van Kampen`).
-- `[!type]`, `[type]` and the fold markers `+`/`-` are accepted. Obsidian itself
-  renders a callout **only** with the `!`; without it the note shows a plain quote.
+- Only Obsidian's callout syntax `> [!type]` is recognised (fold markers `+`/`-`
+  allowed). A quote like `> [1] …` stays a quote.
 - Nested callouts inside the answer, and callouts that are only part of an
   answer, are kept and rendered as callouts.
 - Works the same in card sections. It can be switched off in the settings.
@@ -90,6 +90,7 @@ Inside the `title` attribute, write `"` as `&quot;` or use single quotes
 | Put a **blank line** after the opening tag and before `</div>` | CommonMark: without it Obsidian treats the following lines as raw HTML, so markdown and LaTeX inside are **not rendered**. The parser still reads compact markup but warns. **Fix card markup in current note** inserts the missing lines. |
 | The opening tag must be on its own line | keeps parsing unambiguous |
 | Short form `<div class="card" title="Q">A</div>` on one line is allowed | for plain-text answers only (no markdown rendering in the note) |
+| Attributes are separated by whitespace, values quoted with `"` or `'` | standard HTML |
 | Optional attributes `deck="Math/Topology"` and `id="covering-def"` (the `data-` prefix also works) | `deck` overrides the deck; `id` gives the card a permanent identity (see below) |
 | Markup inside code fences and frontmatter is ignored | lets you document the syntax inside your vault |
 | Class names can be changed in the settings | in case `card` collides with your CSS snippets |
@@ -201,8 +202,5 @@ lib/ts-fsrs         git submodule (FSRS)
 - Two devices reviewing at the same time without syncing in between produce a sync
   conflict on the JSON file, as with any single-file database.
 - No cloze or reverse cards yet.
-- A body that is one `>` quote starting with `[word]` (e.g. `> [1] Hatcher, p. 43`)
-  is taken for a callout without `!` and unwrapped; disable *Unwrap callouts* if
-  that happens.
 - Plugins whose renderers need the note's line numbers (`getSectionInfo`) get
   `null` in the review view, as they do in hover previews.
