@@ -51,19 +51,20 @@ shown. The callout syntax is dropped, so theorem/definition callouts can stay in
 the note:
 
 ```markdown
-<div class="card" title="State Seifert and Van Kampen">
+<div class="card" title="When does a space have a universal covering?">
 
-> [!theorem] Seifert and Van Kampen
-> Let $X = U \cup V$ with $U, V, U\cap V$ open and path-connected. Then
-> $$\pi_1(X) \cong \pi_1(U) *_{\pi_1(U\cap V)} \pi_1(V)$$
+> [!theorem] Existence of the universal covering
+> Let $X$ be path-connected, locally path-connected and semilocally simply
+> connected. Then there is a covering $p\colon \tilde X \to X$ with $\tilde X$
+> simply connected; it is unique up to isomorphism of coverings.
 
 </div>
 ```
 
-→ Q: *State Seifert and Van Kampen*, A: *Let X = … Then π₁(X) ≅ …*
+→ Q: *When does a space have a universal covering?*, A: *Let X be path-connected, … Then there is a covering p: X̃ → X with X̃ simply connected …*
 
 - Without a `title` attribute, the callout title becomes the question
-  (`<div class="card">` + `> [!theorem] Seifert and Van Kampen`).
+  (`<div class="card">` + `> [!theorem] Existence of the universal covering`).
 - Only Obsidian's callout syntax `> [!type]` is recognised (fold markers `+`/`-`
   allowed). A quote like `> [1] …` stays a quote.
 - Nested callouts inside the answer, and callouts that are only part of an
