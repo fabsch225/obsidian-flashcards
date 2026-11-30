@@ -1,0 +1,164 @@
+# HTML Flashcards for Obsidian
+
+Spaced-repetition flashcards that live **inside ordinary notes**. Cards are marked
+with HTML `<div>` tags, which Obsidian renders as nothing in Reading view and Live
+Preview, so the note reads normally; the markup is only visible in Source mode.
+Scheduling uses **FSRS** (the algorithm in current Anki), vendored as a git
+submodule ([ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) `v5.4.2`).
+Works on desktop, tablet and phone.
+
+## Syntax
+
+### 1. Single card: the title is the front, the content is the back
+
+```markdown
+<div class="card" title="Define a covering map $p\colon E \to X$">
+
+A continuous surjection such that every $x \in X$ has an evenly covered
+open neighbourhood ...
+
+</div>
+```
+
+### 2. Card section: each heading is a front, the text under it is the back
+
+```markdown
+## Coverings
+Some prose that is not a card ...
+
+<div class="card-section">
+
+### What happens if the total space is compact?
+The covering is finite.
+
+#### Proof sketch
+Sub-headings deeper than the card level belong to the answer.
+
+### Lifting criterion
+$f_*\pi_1(Y) \subseteq p_*\pi_1(E)$
+
+</div>
+```
+
+The card level is the **shallowest heading level found inside the section**, so a
+section works unchanged whether it sits under `#`, `##` or `###`. A card's answer
+runs until the next heading of the same or a shallower level, or until `</div>`.
+
+### Rules
+
+| Rule | Reason |
+|---|---|
+| Put a **blank line** after the opening tag and before `</div>` | CommonMark: without it Obsidian treats the following lines as raw HTML, so markdown and LaTeX inside are **not rendered**. The parser still reads compact markup but warns. **Fix card markup in current note** inserts the missing lines. |
+| The opening tag must be on its own line | keeps parsing unambiguous |
+| Short form `<div class="card" title="Q">A</div>` on one line is allowed | for plain-text answers only (no markdown rendering in the note) |
+| Optional attributes `deck="Math/Topology"` and `id="covering-def"` (the `data-` prefix also works) | `deck` overrides the deck; `id` gives the card a permanent identity (see below) |
+| Markup inside code fences and frontmatter is ignored | lets you document the syntax inside your vault |
+| Class names can be changed in the settings | in case `card` collides with your CSS snippets |
+
+**Deck** = `deck` attribute → frontmatter `flashcards-deck: …` → the note's folder.
+Decks nest with `/`.
+
+### Card identity (how reviews stay attached when you edit)
+
+Review history lives in a separate JSON file, so every card needs an identity that
+survives edits. Without an `id`, a card is matched on each rescan in this order:
+
+1. same note + same title (+ position among cards with the same title in that note)
+2. **title edited**: same note + same answer text
+3. **card moved** to another note: same title + same answer text, matched among
+   cards that have disappeared
+
+Editing the title **and** the answer in one step (or moving a card and also
+editing it) counts as a new card. Give such cards an `id="…"`; then neither edit
+nor move loses the history. Notes renamed or moved inside Obsidian are always
+tracked. Cards that vanish keep their history for 90 days (configurable), so
+undoing a deletion restores it.
+
+## Usage
+
+- Ribbon icon / command **Open decks**: deck list with new · learning · due
+  counts, plus a shortcut for the note you were last in.
+- **Review all due cards** / **Review cards in current note** (the latter ignores
+  the daily new-card limit).
+- **Insert card** / **Insert card section**: wrap the current selection in the
+  correct markup. These commands can go in the mobile toolbar
+  (Settings → Mobile → Toolbar).
+- **Show card markup problems in current note**: lists parser warnings.
+- Review keys (desktop): <kbd>Space</kbd>/<kbd>Enter</kbd> shows the answer
+  (pressed again it rates Good), <kbd>1</kbd>–<kbd>4</kbd> rate
+  Again/Hard/Good/Easy, <kbd>U</kbd> or <kbd>Ctrl/Cmd+Z</kbd> undoes the last
+  rating, <kbd>Esc</kbd> goes back.
+- Tap the note name above a card to open it at the card.
+
+## Storage format
+
+Default location: `.obsidian/plugins/html-flashcards/review-data.json` (configurable).
+
+```jsonc
+{
+  "format": "html-flashcards/review-data",
+  "version": 1,
+  "cards": {
+    "<uuid>": {
+      "path": "Math/Coverings.md", "title": "…", "ord": 1, "hash": "…",
+      "explicitId": "covering-def",          // optional
+      "added": "2026-11-30T10:00:00.000Z",
+      "orphanedSince": "…",                  // optional, card no longer in vault
+      "fsrs": { "due": "…", "stability": 3.2, "difficulty": 5.1, "state": 2, "reps": 4, "lapses": 0, … }
+    }
+  },
+  "reviews": [ { "card": "<uuid>", "rating": 3, "review": "…", … } ]   // full ts-fsrs review log
+}
+```
+
+- `version` is checked on load. Older versions run through the `MIGRATIONS` table
+  in `src/store.ts` (the original is backed up as `review-data.json.v<N>.bak`
+  first). A file from a **newer** plugin version is opened **read-only** and never
+  overwritten. An unreadable file is never overwritten either.
+- Before the first write of each session the previous file is copied to
+  `review-data.json.bak`.
+- Every rating is written immediately, so killing the app on mobile loses nothing.
+- The review log has the shape ts-fsrs expects, so FSRS parameters can be
+  optimised from it later.
+
+## Build
+
+```bash
+git clone --recurse-submodules <repo>     # or: git submodule update --init
+npm install
+npm run build        # tsc + esbuild → main.js
+npm test             # vitest: parser, storage, scheduling
+```
+
+Copy `main.js`, `manifest.json` and `styles.css` to
+`<vault>/.obsidian/plugins/html-flashcards/`. Mobile picks the plugin up through
+Obsidian Sync or any file sync of the `.obsidian` folder.
+
+### Why ts-fsrs is compiled from the submodule
+
+esbuild resolves `ts-fsrs` directly to `lib/ts-fsrs/packages/fsrs/src/index.ts`
+(see `esbuild.config.mjs`, `tsconfig.json`, `vitest.config.mts`). Its pnpm/turbo
+build is not needed, and the scheduling code shipped is exactly the pinned
+upstream commit. `v5.4.2` is pinned because it is a single package with no runtime
+dependencies. `v6` splits into a monorepo (`srs-kit` plus a separate `@` alias
+per package) and would need a more involved resolver. To upgrade:
+`cd lib/ts-fsrs && git checkout <tag>`, then run the tests.
+
+## Layout
+
+```
+src/parser.ts       markup → cards (pure, tested)
+src/store.ts        versioned JSON, migrations, card identity reconciliation (pure, tested)
+src/queue.ts        decks, counts, study queue (pure, tested)
+src/scheduler.ts    adapter to ts-fsrs (no scheduling maths of its own)
+src/review-view.ts  responsive review UI
+src/main.ts         Obsidian wiring: scan, file events, commands, persistence
+lib/ts-fsrs         git submodule (FSRS)
+```
+
+## Known limitations
+
+- Cards inside cards are not supported (reported as a warning).
+- Two devices reviewing at the same time without syncing in between produce a sync
+  conflict on the JSON file, as with any single-file database.
+- No cloze or reverse cards yet.

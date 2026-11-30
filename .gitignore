@@ -1,0 +1,7 @@
+node_modules/
+main.js
+data.json
+review-data.json
+*.bak
+*.tmp
+coverage/
