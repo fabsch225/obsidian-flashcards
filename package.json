@@ -1,6 +1,6 @@
 {
   "name": "obsidian-html-flashcards",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Spaced-repetition flashcards marked up with invisible HTML tags inside ordinary Obsidian notes. Scheduling by FSRS (ts-fsrs, vendored as git submodule).",
   "main": "main.js",
   "private": true,
