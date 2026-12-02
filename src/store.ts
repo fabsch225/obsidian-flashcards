@@ -4,7 +4,7 @@
  *
  * File format (version 1):
  * {
- *   "format": "obsidian-flashcards/review-data",
+ *   "format": "html-flashcards/review-data",
  *   "version": 1,
  *   "cards":   { "<uuid>": CardRecord },
  *   "reviews": [ ReviewEntry ]
@@ -14,9 +14,9 @@ import { normalizeTitle, type ParsedCard } from "./parser";
 import { newStoredCard, type StoredCard, type StoredReviewLog } from "./scheduler";
 import { cyrb53 } from "./hash";
 
-export const FORMAT_ID = "obsidian-flashcards/review-data";
-/** format id used before the plugin was renamed; identical structure */
-const LEGACY_FORMAT_IDS = ["html-flashcards/review-data"];
+export const FORMAT_ID = "html-flashcards/review-data";
+/** format id written by 0.2.0 (temporary plugin id); identical structure */
+const LEGACY_FORMAT_IDS = ["obsidian-flashcards/review-data"];
 export const CURRENT_VERSION = 1;
 
 export interface CardRecord {

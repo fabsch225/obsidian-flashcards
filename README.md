@@ -146,11 +146,11 @@ undoing a deletion restores it.
 
 ## Storage format
 
-Default location: `.obsidian/plugins/obsidian-flashcards/review-data.json` (configurable). Data of the plugin's former id `html-flashcards` is imported automatically on first start.
+Default location: `.obsidian/plugins/html-flashcards/review-data.json` (configurable).
 
 ```jsonc
 {
-  "format": "obsidian-flashcards/review-data",
+  "format": "html-flashcards/review-data",
   "version": 1,
   "cards": {
     "<uuid>": {
@@ -185,7 +185,7 @@ npm test             # vitest: parser, storage, scheduling
 ```
 
 Copy `main.js`, `manifest.json` and `styles.css` to
-`<vault>/.obsidian/plugins/obsidian-flashcards/`. Mobile picks the plugin up through
+`<vault>/.obsidian/plugins/html-flashcards/`. Mobile picks the plugin up through
 Obsidian Sync or any file sync of the `.obsidian` folder.
 
 ### Why ts-fsrs is compiled from the submodule

@@ -14,7 +14,7 @@ import { buildQueue, counts, deckTree, type IndexedCard, inScope, type Scope } f
 import { type Grade, type Preview, previewAll, Rating, State } from "./scheduler";
 import { applyReview, newCardsStudiedToday, undoReview, type UndoEntry } from "./store";
 
-export const REVIEW_VIEW = "obsidian-flashcards-review";
+export const REVIEW_VIEW = "html-flashcards-review";
 
 const GRADE_LABEL: Record<number, string> = {
 	[Rating.Again]: "Again",

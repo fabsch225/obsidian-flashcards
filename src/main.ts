@@ -91,7 +91,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		const o = this.parserOptions();
 		const sel = (c: string) => `div.${CSS.escape(c)}:empty`;
 		const all = `:is(${[o.cardClass, o.sectionClass, o.endClass].map(sel).join(", ")})`;
-		this.styleEl ??= document.head.createEl("style", { attr: { id: "obsidian-flashcards-markers" } });
+		this.styleEl ??= document.head.createEl("style", { attr: { id: "html-flashcards-markers" } });
 		this.styleEl.textContent = [
 			`.markdown-preview-view ${all} { display: none; }`,
 			`.markdown-preview-view .el-div:has(> ${all}) { display: none; }`,
@@ -144,15 +144,6 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		let raw: string | null = null;
 		try {
 			if (await adapter.exists(path)) raw = await adapter.read(path);
-			else if (!this.settings.dataPath) {
-				// data of the plugin's former id "html-flashcards"
-				const old = normalizePath(`${this.app.vault.configDir}/plugins/html-flashcards/review-data.json`);
-				if (await adapter.exists(old)) {
-					raw = await adapter.read(old);
-					await adapter.write(path, raw);
-					new Notice(`Flashcards: imported review data from ${old}.`);
-				}
-			}
 		} catch (e) {
 			console.error("[flashcards] reading review data failed", e);
 		}

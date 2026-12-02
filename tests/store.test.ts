@@ -143,8 +143,8 @@ describe("reviewing with ts-fsrs", () => {
 });
 
 describe("format rename", () => {
-	it("reads files written under the former plugin id", () => {
-		const r = loadStore(JSON.stringify({ format: "html-flashcards/review-data", version: 1, cards: {}, reviews: [] }));
+	it("reads files written by 0.2.0 (temporary id)", () => {
+		const r = loadStore(JSON.stringify({ format: "obsidian-flashcards/review-data", version: 1, cards: {}, reviews: [] }));
 		expect(r.data.format).toBe(FORMAT_ID);
 		expect(r.readOnly).toBe(false);
 	});
