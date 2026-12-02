@@ -12,7 +12,6 @@ import {
 	type WorkspaceLeaf,
 } from "obsidian";
 import { randomId } from "./hash";
-import { convertLegacyMarkup } from "./migrate";
 import { fixMarkup, parseCards, type ParsedCard, type ParserOptions } from "./parser";
 import { counts, type IndexedCard, resolveDeck, type Scope } from "./queue";
 import { makeScheduler } from "./scheduler";
@@ -482,27 +481,6 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 			},
 		});
 		this.addCommand({
-			id: "convert-legacy-note",
-			name: "Convert old <div>…</div> cards in current note",
-			editorCallback: (editor) => {
-				const { source, converted } = convertLegacyMarkup(editor.getValue(), this.legacyClasses(), this.parserOptions());
-				if (converted) editor.setValue(source);
-				new Notice(`Flashcards: converted ${converted} card block${converted === 1 ? "" : "s"}.`);
-			},
-		});
-		this.addCommand({
-			id: "convert-legacy-vault",
-			name: "Convert old <div>…</div> cards in the whole vault",
-			callback: () =>
-				new ConfirmModal(
-					this,
-					"Convert old card markup in all notes?",
-					"Every note containing the old wrapper markup is rewritten to the marker form. Review history is kept. Consider a backup or a git commit of the vault first.",
-					() => this.convertVault(),
-					"Convert",
-				).open(),
-		});
-		this.addCommand({
 			id: "show-problems",
 			name: "Show card markup problems in current note",
 			checkCallback: (checking) => {
@@ -539,30 +517,6 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 			editor.setCursor({ line: from.line + 2, ch: 0 });
 		}
 	}
-
-	/** Wrapper classes of the old syntax (also with the current names, which were valid wrappers before). */
-	private legacyClasses() {
-		const o = this.parserOptions();
-		return { card: ["card", o.cardClass], section: ["card-section", o.sectionClass] };
-	}
-
-	private async convertVault() {
-		let notes = 0;
-		let blocks = 0;
-		for (const f of this.app.vault.getMarkdownFiles()) {
-			if (this.isExcluded(f.path)) continue;
-			await this.app.vault.process(f, (src) => {
-				const r = convertLegacyMarkup(src, this.legacyClasses(), this.parserOptions());
-				if (r.converted) {
-					notes++;
-					blocks += r.converted;
-				}
-				return r.source;
-			});
-		}
-		new Notice(`Flashcards: converted ${blocks} card block(s) in ${notes} note(s).`);
-		await this.fullScan();
-	}
 }
 
 class ConfirmModal extends Modal {
@@ -571,7 +525,6 @@ class ConfirmModal extends Modal {
 		private titleText: string,
 		private body: string,
 		private onConfirm: () => void | Promise<void>,
-		private confirmText = "Delete",
 	) {
 		super(plugin.app);
 	}
@@ -580,7 +533,7 @@ class ConfirmModal extends Modal {
 		this.contentEl.createEl("p", { text: this.body });
 		const row = this.contentEl.createDiv({ cls: "modal-button-container" });
 		row.createEl("button", { text: "Cancel" }).onclick = () => this.close();
-		const ok = row.createEl("button", { text: this.confirmText, cls: "mod-warning" });
+		const ok = row.createEl("button", { text: "Delete", cls: "mod-warning" });
 		ok.onclick = async () => {
 			this.close();
 			await this.onConfirm();

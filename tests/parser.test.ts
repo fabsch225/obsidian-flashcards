@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { convertLegacyMarkup } from "../src/migrate";
 import { fixMarkup, parseAttributes, parseCards } from "../src/parser";
 
 const card = (title: string, body: string, extra = "") =>
@@ -173,58 +172,5 @@ describe("fixMarkup", () => {
 		const fixed = fixMarkup(src);
 		expect(fixed).toBe('<div class="flashcard" title="a"></div>\n\nx\n<div class="flashcard-end"></div>\n\ny');
 		expect(fixMarkup(fixed)).toBe(fixed);
-	});
-});
-
-describe("convertLegacyMarkup", () => {
-	it("turns wrapper divs into markers and keeps attributes", () => {
-		const src = [
-			"# Homotopy",
-			'<div class="card" title="Define homotopic" deck="Topo">',
-			"",
-			"Let $f$ ... ==homotopic== ...",
-			"<div>nested</div>",
-			"",
-			"</div>",
-			'<div class="card-section">',
-			"### Q",
-			"A",
-			"</div>",
-			"```",
-			'<div class="card" title="in code">',
-			"```",
-		].join("\n");
-		const { source, converted } = convertLegacyMarkup(src);
-		expect(converted).toBe(2);
-		expect(source).toBe(
-			[
-				"# Homotopy",
-				'<div class="flashcard" title="Define homotopic" deck="Topo"></div>',
-				"",
-				"Let $f$ ... ==homotopic== ...",
-				"<div>nested</div>",
-				"",
-				'<div class="flashcard-end"></div>',
-				"",
-				'<div class="flashcard-section"></div>',
-				"",
-				"### Q",
-				"A",
-				'<div class="flashcard-end"></div>',
-				"",
-				"```",
-				'<div class="card" title="in code">',
-				"```",
-			].join("\n"),
-		);
-		const parsed = parseCards(source);
-		expect(parsed.cards.map((c) => c.title)).toEqual(["Define homotopic", "Q"]);
-		expect(convertLegacyMarkup(source).converted).toBe(0);
-	});
-
-	it("converts wrappers that already use the new class names", () => {
-		const src = '<div class="flashcard" title="T">\n\nA\n\n</div>';
-		const { source } = convertLegacyMarkup(src, { card: ["flashcard"], section: [] });
-		expect(parseCards(source).cards[0]).toMatchObject({ title: "T", body: "A" });
 	});
 });

@@ -57,10 +57,6 @@ view handles it, Live Preview does not). A marker `<div …></div>` is closed on
 its own line, so Obsidian sees two one-line HTML blocks with plain markdown in
 between.
 
-Notes written with the old wrapping syntax are converted by the commands
-**Convert old `<div>…</div>` cards in current note** and **… in the whole
-vault**. Review history is kept.
-
 ### Callouts
 
 If an answer consists of exactly **one** callout, only the callout's content is
