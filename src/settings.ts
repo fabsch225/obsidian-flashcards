@@ -5,6 +5,7 @@ import { DEFAULT_SCHEDULER_SETTINGS, type SchedulerSettings } from "./scheduler"
 export interface Settings extends SchedulerSettings {
 	cardClass: string;
 	sectionClass: string;
+	endClass: string;
 	unwrapCallouts: boolean;
 	/** frontmatter key that sets the deck of all cards of a note */
 	deckProperty: string;
@@ -21,8 +22,9 @@ export interface Settings extends SchedulerSettings {
 
 export const DEFAULT_SETTINGS: Settings = {
 	...DEFAULT_SCHEDULER_SETTINGS,
-	cardClass: "card",
-	sectionClass: "card-section",
+	cardClass: "flashcard",
+	sectionClass: "flashcard-section",
+	endClass: "flashcard-end",
 	unwrapCallouts: true,
 	deckProperty: "flashcards-deck",
 	newPerDay: 20,
@@ -48,7 +50,7 @@ export class SettingsTab extends PluginSettingTab {
 		const text = (
 			name: string,
 			desc: string,
-			key: "cardClass" | "sectionClass" | "deckProperty" | "dataPath" | "learningSteps" | "relearningSteps",
+			key: "cardClass" | "sectionClass" | "endClass" | "deckProperty" | "dataPath" | "learningSteps" | "relearningSteps",
 			rescan = false,
 		) =>
 			new Setting(containerEl)
@@ -81,8 +83,9 @@ export class SettingsTab extends PluginSettingTab {
 				});
 
 		new Setting(containerEl).setName("Markup").setHeading();
-		text("Card class", 'class token of a single card: <div class="card" title="…">', "cardClass", true);
-		text("Section class", 'class token of a question/answer section: <div class="card-section">', "sectionClass", true);
+		text("Card marker class", 'starts a single card: <div class="flashcard" title="…"></div>', "cardClass", true);
+		text("Section marker class", 'starts a question/answer section: <div class="flashcard-section"></div>', "sectionClass", true);
+		text("End marker class", 'ends a card or section: <div class="flashcard-end"></div>', "endClass", true);
 		new Setting(containerEl)
 			.setName("Unwrap callouts")
 			.setDesc("if an answer is a single callout (> [!theorem] …), show only its content; the callout title is used as question when the card has no title")

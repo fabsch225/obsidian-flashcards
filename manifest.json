@@ -1,9 +1,9 @@
 {
-  "id": "html-flashcards",
-  "name": "HTML Flashcards",
-  "version": "0.1.2",
+  "id": "obsidian-flashcards",
+  "name": "Obsidian Flashcards",
+  "version": "0.2.0",
   "minAppVersion": "1.5.0",
-  "description": "Spaced-repetition flashcards marked with invisible HTML tags inside your notes. FSRS scheduling.",
+  "description": "Spaced-repetition flashcards marked with invisible HTML markers inside your notes. FSRS scheduling.",
   "author": "",
   "isDesktopOnly": false
 }

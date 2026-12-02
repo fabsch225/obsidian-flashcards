@@ -1,23 +1,27 @@
-# HTML Flashcards for Obsidian
+# Obsidian Flashcards
 
-Spaced-repetition flashcards that live **inside ordinary notes**. Cards are marked
-with HTML `<div>` tags, which Obsidian renders as nothing in Reading view and Live
-Preview, so the note reads normally; the markup is only visible in Source mode.
-Scheduling uses **FSRS** (the algorithm in current Anki), vendored as a git
-submodule ([ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) `v5.4.2`).
+Spaced-repetition flashcards that live **inside ordinary notes**. Cards are
+delimited by empty HTML marker lines: they are hidden in Reading view, appear as a
+small muted label in Live Preview, and show as source in Source mode. The card
+content itself is ordinary markdown, so math, highlights, links and code render
+exactly as in the rest of the note. Scheduling uses **FSRS** (the algorithm in
+current Anki), vendored as a git submodule
+([ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) `v5.4.2`).
 Works on desktop, tablet and phone.
 
 ## Syntax
 
-### 1. Single card: the title is the front, the content is the back
+### 1. Single card: the title is the front, the text between the markers is the back
 
 ```markdown
-<div class="card" title="Define a covering map $p\colon E \to X$">
+## Homotopy
 
-A continuous surjection such that every $x \in X$ has an evenly covered
-open neighbourhood ...
+<div class="flashcard" title="Define homotopic"></div>
 
-</div>
+Let $f, g\colon X \to Y$ be continuous maps. $f$ and $g$ are ==homotopic== if there
+is a continuous $H\colon [0,1] \times X \to Y$ with $H_0 = g$ and $H_1 = f$.
+
+<div class="flashcard-end"></div>
 ```
 
 ### 2. Card section: each heading is a front, the text under it is the back
@@ -26,7 +30,7 @@ open neighbourhood ...
 ## Coverings
 Some prose that is not a card ...
 
-<div class="card-section">
+<div class="flashcard-section"></div>
 
 ### What happens if the total space is compact?
 The covering is finite.
@@ -37,12 +41,25 @@ Sub-headings deeper than the card level belong to the answer.
 ### Lifting criterion
 $f_*\pi_1(Y) \subseteq p_*\pi_1(E)$
 
-</div>
+<div class="flashcard-end"></div>
 ```
 
 The card level is the **shallowest heading level found inside the section**, so a
 section works unchanged whether it sits under `#`, `##` or `###`. A card's answer
-runs until the next heading of the same or a shallower level, or until `</div>`.
+runs until the next heading of the same or a shallower level, or until the end
+marker.
+
+### Why markers instead of a wrapping `<div>…</div>`
+
+Live Preview turns a `<div>` that spans several lines into a single raw-HTML
+widget, and inside it math, highlights and links are **not** rendered (Reading
+view handles it, Live Preview does not). A marker `<div …></div>` is closed on
+its own line, so Obsidian sees two one-line HTML blocks with plain markdown in
+between.
+
+Notes written with the old wrapping syntax are converted by the commands
+**Convert old `<div>…</div>` cards in current note** and **… in the whole
+vault**. Review history is kept.
 
 ### Callouts
 
@@ -51,20 +68,20 @@ shown. The callout syntax is dropped, so theorem/definition callouts can stay in
 the note:
 
 ```markdown
-<div class="card" title="When does a space have a universal covering?">
+<div class="flashcard" title="When does a space have a universal covering?"></div>
 
 > [!theorem] Existence of the universal covering
 > Let $X$ be path-connected, locally path-connected and semilocally simply
 > connected. Then there is a covering $p\colon \tilde X \to X$ with $\tilde X$
 > simply connected; it is unique up to isomorphism of coverings.
 
-</div>
+<div class="flashcard-end"></div>
 ```
 
 → Q: *When does a space have a universal covering?*, A: *Let X be path-connected, … Then there is a covering p: X̃ → X with X̃ simply connected …*
 
 - Without a `title` attribute, the callout title becomes the question
-  (`<div class="card">` + `> [!theorem] Existence of the universal covering`).
+  (`<div class="flashcard"></div>` + `> [!theorem] Existence of the universal covering`).
 - Only Obsidian's callout syntax `> [!type]` is recognised (fold markers `+`/`-`
   allowed). A quote like `> [1] …` stays a quote.
 - Nested callouts inside the answer, and callouts that are only part of an
@@ -88,13 +105,13 @@ Inside the `title` attribute, write `"` as `&quot;` or use single quotes
 
 | Rule | Reason |
 |---|---|
-| Put a **blank line** after the opening tag and before `</div>` | CommonMark: without it Obsidian treats the following lines as raw HTML, so markdown and LaTeX inside are **not rendered**. The parser still reads compact markup but warns. **Fix card markup in current note** inserts the missing lines. |
-| The opening tag must be on its own line | keeps parsing unambiguous |
-| Short form `<div class="card" title="Q">A</div>` on one line is allowed | for plain-text answers only (no markdown rendering in the note) |
+| Each marker is an **empty** `<div …></div>` on its own line | a marker with content, or one split over lines, is not a marker |
+| Put a **blank line after every marker** | without it Obsidian shows the following lines as raw HTML. The parser warns; **Fix card markup in current note** inserts the lines |
+| Every card or section ends with `<div class="flashcard-end"></div>` | an unclosed card is ignored with a warning |
 | Attributes are separated by whitespace, values quoted with `"` or `'` | standard HTML |
 | Optional attributes `deck="Math/Topology"` and `id="covering-def"` (the `data-` prefix also works) | `deck` overrides the deck; `id` gives the card a permanent identity (see below) |
 | Markup inside code fences and frontmatter is ignored | lets you document the syntax inside your vault |
-| Class names can be changed in the settings | in case `card` collides with your CSS snippets |
+| Class names can be changed in the settings | the hiding/label styles follow the configured names. Avoid `card`: Obsidian styles `.card` itself (framed box) |
 
 **Deck** = `deck` attribute → frontmatter `flashcards-deck: …` → the note's folder.
 Decks nest with `/`.
@@ -133,11 +150,11 @@ undoing a deletion restores it.
 
 ## Storage format
 
-Default location: `.obsidian/plugins/html-flashcards/review-data.json` (configurable).
+Default location: `.obsidian/plugins/obsidian-flashcards/review-data.json` (configurable). Data of the plugin's former id `html-flashcards` is imported automatically on first start.
 
 ```jsonc
 {
-  "format": "html-flashcards/review-data",
+  "format": "obsidian-flashcards/review-data",
   "version": 1,
   "cards": {
     "<uuid>": {
@@ -172,7 +189,7 @@ npm test             # vitest: parser, storage, scheduling
 ```
 
 Copy `main.js`, `manifest.json` and `styles.css` to
-`<vault>/.obsidian/plugins/html-flashcards/`. Mobile picks the plugin up through
+`<vault>/.obsidian/plugins/obsidian-flashcards/`. Mobile picks the plugin up through
 Obsidian Sync or any file sync of the `.obsidian` folder.
 
 ### Why ts-fsrs is compiled from the submodule

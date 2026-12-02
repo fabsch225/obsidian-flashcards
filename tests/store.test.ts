@@ -31,7 +31,8 @@ function sync(d: ReturnType<typeof emptyStore>, files: ReturnType<typeof file>[]
 	const r = syncFiles(d, files, now, ids);
 	return { ...r, list: files.flatMap((f) => f.cards.map((c) => r.ids.get(c)!)) };
 }
-const card = (t: string, b: string, extra = "") => `<div class="card" title="${t}"${extra}>${b}</div>`;
+const card = (t: string, b: string, extra = "") =>
+	`<div class="flashcard" title="${t}"${extra}></div>\n\n${b}\n\n<div class="flashcard-end"></div>`;
 
 describe("load / versioning", () => {
 	it("round-trips and rejects foreign files", () => {
@@ -138,5 +139,13 @@ describe("reviewing with ts-fsrs", () => {
 		undoReview(d, u);
 		expect(d.reviews).toHaveLength(0);
 		expect(d.cards[index[0].id].fsrs.state).toBe(State.New);
+	});
+});
+
+describe("format rename", () => {
+	it("reads files written under the former plugin id", () => {
+		const r = loadStore(JSON.stringify({ format: "html-flashcards/review-data", version: 1, cards: {}, reviews: [] }));
+		expect(r.data.format).toBe(FORMAT_ID);
+		expect(r.readOnly).toBe(false);
 	});
 });

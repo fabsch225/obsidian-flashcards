@@ -1,41 +1,41 @@
 /**
  * Pure (Obsidian-free) parser that extracts flashcards from markdown source.
  *
- * Syntax
- * ------
- * 1. Single card ("implicit card"): the title is the front, the content the back.
+ * Syntax: cards are delimited by *empty* marker divs, each on its own line and
+ * followed by a blank line. Everything between two markers is ordinary
+ * markdown, so Obsidian renders it normally in Reading view and Live Preview
+ * (a multi-line <div>…</div> would be rendered as raw HTML in Live Preview).
  *
- *        <div class="card" title="Define a covering map">
+ * 1. Single card: the title is the front, the content the back.
  *
- *        A continuous surjection $p: E \to X$ such that ...
+ *        <div class="flashcard" title="Define homotopic"></div>
  *
- *        </div>
+ *        Let $f, g\colon X \to Y$ be continuous ...
  *
- * 2. Card section: every heading of the shallowest level inside the block is a
- *    card front, the content up to the next heading of that level (or a
- *    shallower one) is its back. Heading level is free (h1..h6).
+ *        <div class="flashcard-end"></div>
  *
- *        <div class="card-section">
+ * 2. Card section: every heading of the shallowest level inside the section is
+ *    a front, the content up to the next heading of that level (or a shallower
+ *    one) is its back. Heading level is free (h1..h6).
+ *
+ *        <div class="flashcard-section"></div>
  *
  *        ### What happens if the total space is compact?
  *        The covering is finite.
  *
- *        ### ...
+ *        <div class="flashcard-end"></div>
  *
- *        </div>
- *
- * Optional attributes (both forms): `deck="..."`, `id="..."` (card only,
- * stable identity that survives title changes and file moves).
- * Blank lines after the opening and before the closing tag are needed so that
- * Obsidian renders the markdown in between; the parser tolerates their absence
- * but reports a warning.
+ * Optional attributes: `deck="..."` (both), `id="..."` (single card; stable
+ * identity that survives title changes and file moves).
  */
 
 export interface ParserOptions {
-	/** class token that marks a single card */
+	/** class token of the marker that starts a single card */
 	cardClass: string;
-	/** class token that marks a section of question/answer cards */
+	/** class token of the marker that starts a question/answer section */
 	sectionClass: string;
+	/** class token of the marker that ends a card or section */
+	endClass: string;
 	/**
 	 * If the whole answer is one callout, drop the callout syntax:
 	 * "> [!theorem] Title\n> text" -> "text". The callout title becomes the
@@ -45,8 +45,9 @@ export interface ParserOptions {
 }
 
 export const DEFAULT_PARSER_OPTIONS: ParserOptions = {
-	cardClass: "card",
-	sectionClass: "card-section",
+	cardClass: "flashcard",
+	sectionClass: "flashcard-section",
+	endClass: "flashcard-end",
 	unwrapCallouts: true,
 };
 
@@ -58,13 +59,13 @@ export interface ParsedCard {
 	title: string;
 	/** back side (markdown) */
 	body: string;
-	/** 0-based line of the opening tag / heading */
+	/** 0-based line of the start marker / heading */
 	line: number;
-	/** 0-based line of the last body line (inclusive) */
+	/** 0-based line of the end marker / last body line (inclusive) */
 	endLine: number;
 	/** explicit `id` attribute, if present */
 	explicitId?: string;
-	/** explicit `deck` attribute (card overrides section) */
+	/** explicit `deck` attribute */
 	deck?: string;
 	/** 1-based index among cards with identical title in this file */
 	ord: number;
@@ -82,9 +83,8 @@ export interface ParseResult {
 	warnings: ParseWarning[];
 }
 
-const OPEN_DIV = /<div\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i;
-const ANY_OPEN_DIV = /<div\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
-const ANY_CLOSE_DIV = /<\/div\s*>/gi;
+/** an empty div on its own line: <div ...></div> */
+const MARKER = /^ {0,3}<div\b((?:[^>"']|"[^"]*"|'[^']*')*)>\s*<\/div\s*>\s*$/i;
 const ATTR = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -141,18 +141,8 @@ function attr(a: Record<string, string>, name: string): string | undefined {
 	return v === undefined || v.trim() === "" ? undefined : v.trim();
 }
 
-function classTokens(a: Record<string, string>): string[] {
-	return (a["class"] ?? "").split(/\s+/).filter(Boolean);
-}
-
-function countDivDelta(line: string): number {
-	const opens = line.match(ANY_OPEN_DIV)?.length ?? 0;
-	const closes = line.match(ANY_CLOSE_DIV)?.length ?? 0;
-	return opens - closes;
-}
-
 /** Returns, for each line, whether it lies inside (or on the fence of) a fenced code block or the frontmatter. */
-function maskedLines(lines: string[]): boolean[] {
+export function maskedLines(lines: string[]): boolean[] {
 	const mask = new Array<boolean>(lines.length).fill(false);
 	let i = 0;
 	if (lines[0]?.trim() === "---") {
@@ -193,11 +183,31 @@ function cleanHeadingTitle(t: string): string {
 	return t.replace(/\s+\^[A-Za-z0-9-]+$/, "").trim();
 }
 
+export type MarkerKind = CardKind | "end";
+
+export interface Marker {
+	kind: MarkerKind;
+	attrs: Record<string, string>;
+	line: number;
+}
+
+/** Classifies a line as card marker, or returns null. */
+export function markerAt(line: string, opts: ParserOptions): Omit<Marker, "line"> | null {
+	const m = MARKER.exec(line);
+	if (!m) return null;
+	const attrs = parseAttributes(m[1]);
+	const cls = (attrs["class"] ?? "").split(/\s+/);
+	if (cls.includes(opts.endClass)) return { kind: "end", attrs };
+	if (cls.includes(opts.cardClass)) return { kind: "card", attrs };
+	if (cls.includes(opts.sectionClass)) return { kind: "section", attrs };
+	return null;
+}
+
 interface Block {
 	kind: CardKind;
 	attrs: Record<string, string>;
 	openLine: number;
-	closeLine: number; // line containing the matching </div>, -1 if unclosed
+	closeLine: number;
 	/** inner lines with their absolute line numbers */
 	inner: { text: string; line: number }[];
 }
@@ -209,100 +219,37 @@ export function parseCards(source: string, options: Partial<ParserOptions> = {})
 	const warnings: ParseWarning[] = [];
 	const blocks: Block[] = [];
 
-	let i = 0;
-	while (i < lines.length) {
-		if (mask[i]) {
-			i++;
-			continue;
-		}
-		const m = OPEN_DIV.exec(lines[i]);
-		if (!m) {
-			i++;
-			continue;
-		}
-		const attrs = parseAttributes(m[1]);
-		const cls = classTokens(attrs);
-		const kind: CardKind | null = cls.includes(opts.cardClass)
-			? "card"
-			: cls.includes(opts.sectionClass)
-				? "section"
-				: null;
-		if (!kind) {
-			i++;
-			continue;
-		}
-		if (m.index > 0 && lines[i].slice(0, m.index).trim() !== "") {
-			warnings.push({ line: i, message: "Card tag must start its own line; ignored." });
-			i++;
-			continue;
-		}
-
-		const block: Block = { kind, attrs, openLine: i, closeLine: -1, inner: [] };
-		// text after the opening tag on the same line
-		const afterOpen = lines[i].slice(m.index + m[0].length);
-		let depth = 1 + countDivDelta(afterOpen);
-		if (depth <= 0) {
-			// single-line form: <div class="card" title="x">body</div>
-			const closeAt = afterOpen.search(/<\/div\s*>\s*$/i);
-			const text = closeAt >= 0 ? afterOpen.slice(0, closeAt) : afterOpen;
-			if (text.trim()) block.inner.push({ text, line: i });
-			block.closeLine = i;
-			blocks.push(block);
-			i++;
-			continue;
-		}
-		if (afterOpen.trim()) block.inner.push({ text: afterOpen, line: i });
-
-		let j = i + 1;
-		for (; j < lines.length; j++) {
-			if (mask[j]) {
-				block.inner.push({ text: lines[j], line: j });
-				continue;
-			}
-			const nested = OPEN_DIV.exec(lines[j]);
-			if (nested) {
-				const nc = classTokens(parseAttributes(nested[1]));
-				if (nc.includes(opts.cardClass) || nc.includes(opts.sectionClass)) {
-					warnings.push({ line: j, message: "Nested card markup is not supported; treated as body text." });
-				}
-			}
-			const delta = countDivDelta(lines[j]);
-			if (depth + delta <= 0) {
-				const closeIdx = lines[j].search(/<\/div\s*>\s*$/i);
-				const before = closeIdx >= 0 ? lines[j].slice(0, closeIdx) : "";
-				if (before.trim()) block.inner.push({ text: before, line: j });
-				block.closeLine = j;
-				break;
-			}
-			depth += delta;
-			block.inner.push({ text: lines[j], line: j });
-		}
-		if (block.closeLine < 0) {
-			const bare = lines.findIndex((l, k) => k > i && !mask[k] && /^\s*<div\s*>\s*$/i.test(l));
+	let open: Marker | null = null;
+	for (let i = 0; i < lines.length; i++) {
+		if (mask[i]) continue;
+		const mk = markerAt(lines[i], opts);
+		if (!mk) continue;
+		if (i + 1 < lines.length && lines[i + 1].trim() !== "") {
 			warnings.push({
 				line: i,
-				message:
-					"Unclosed card tag: missing </div>. Block ignored." +
-					(bare >= 0 ? ` Line ${bare + 1} has "<div>" – did you mean "</div>"?` : ""),
+				message: "Missing blank line after marker: Obsidian will show the next lines as raw HTML.",
 			});
-			i++;
-			continue;
 		}
-		if (block.closeLine > i) {
-			if (lines[i + 1] !== undefined && lines[i + 1].trim() !== "" && i + 1 < block.closeLine) {
+		if (mk.kind === "end") {
+			if (!open) {
+				warnings.push({ line: i, message: "End marker without a matching start marker; ignored." });
+				continue;
+			}
+			const inner = [];
+			for (let k = open.line + 1; k < i; k++) inner.push({ text: lines[k], line: k });
+			blocks.push({ kind: open.kind as CardKind, attrs: open.attrs, openLine: open.line, closeLine: i, inner });
+			open = null;
+		} else {
+			if (open) {
 				warnings.push({
-					line: i,
-					message: "Missing blank line after opening tag: Obsidian will not render the markdown inside.",
+					line: open.line,
+					message: "Card not closed before the next start marker (missing end marker); ignored.",
 				});
 			}
-			const prev = lines[block.closeLine - 1];
-			if (block.closeLine - 1 > i && prev !== undefined && prev.trim() !== "") {
-				warnings.push({ line: block.closeLine, message: "Missing blank line before closing </div>." });
-			}
+			open = { ...mk, line: i };
 		}
-		blocks.push(block);
-		i = block.closeLine + 1;
 	}
+	if (open) warnings.push({ line: open.line, message: "Card not closed: missing end marker; ignored." });
 
 	const cards: ParsedCard[] = [];
 	for (const b of blocks) {
@@ -362,15 +309,13 @@ function sectionCards(b: Block, mask: boolean[], warnings: ParseWarning[], opts:
 		return [];
 	}
 	const level = Math.min(...headings.map((h) => h.level));
-	const starts = headings.filter((h) => h.level === level);
 	const deck = attr(b.attrs, "deck");
 	const out: ParsedCard[] = [];
-	starts.forEach((h) => {
+	for (const h of headings.filter((x) => x.level === level)) {
 		// card ends at the next heading with level <= card level
 		const next = headings.find((o) => o.idx > h.idx && o.level <= level);
 		const endIdx = next ? next.idx : b.inner.length;
-		const bodyLines = b.inner.slice(h.idx + 1, endIdx);
-		let body = trimBlankLines(bodyLines.map((l) => l.text)).join("\n");
+		let body = trimBlankLines(b.inner.slice(h.idx + 1, endIdx).map((l) => l.text)).join("\n");
 		let callout: string | undefined;
 		const u = opts.unwrapCallouts ? unwrapCallout(body) : null;
 		if (u) {
@@ -379,20 +324,11 @@ function sectionCards(b: Block, mask: boolean[], warnings: ParseWarning[], opts:
 		}
 		if (!h.title) {
 			warnings.push({ line: b.inner[h.idx].line, message: "Empty heading in card section; ignored." });
-			return;
+			continue;
 		}
 		const last = endIdx - 1 >= h.idx + 1 ? b.inner[endIdx - 1].line : b.inner[h.idx].line;
-		out.push({
-			kind: "section",
-			title: h.title,
-			body,
-			line: b.inner[h.idx].line,
-			endLine: last,
-			deck,
-			ord: 0,
-			callout,
-		});
-	});
+		out.push({ kind: "section", title: h.title, body, callout, line: b.inner[h.idx].line, endLine: last, deck, ord: 0 });
+	}
 	return out;
 }
 
@@ -400,61 +336,16 @@ export function normalizeTitle(t: string): string {
 	return t.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-/**
- * Rewrites card markup so that Obsidian renders it correctly:
- * ensures a blank line after every opening card tag and before every closing tag.
- * Returns the new source (unchanged if nothing to fix).
- */
-export function normalizeMarkup(source: string, options: Partial<ParserOptions> = {}): string {
+/** Inserts the blank line Obsidian needs after every marker. Returns the source unchanged if nothing to fix. */
+export function fixMarkup(source: string, options: Partial<ParserOptions> = {}): string {
 	const opts: ParserOptions = { ...DEFAULT_PARSER_OPTIONS, ...options };
 	const nl = source.includes("\r\n") ? "\r\n" : "\n";
 	const lines = source.split(/\r?\n/);
 	const mask = maskedLines(lines);
-	const insertAfter = new Set<number>();
-	const insertBefore = new Set<number>();
-	let i = 0;
-	while (i < lines.length) {
-		const m = mask[i] ? null : OPEN_DIV.exec(lines[i]);
-		if (!m || lines[i].slice(0, m.index).trim() !== "") {
-			i++;
-			continue;
-		}
-		const cls = classTokens(parseAttributes(m[1]));
-		if (!cls.includes(opts.cardClass) && !cls.includes(opts.sectionClass)) {
-			i++;
-			continue;
-		}
-		const afterOpen = lines[i].slice(m.index + m[0].length);
-		let depth = 1 + countDivDelta(afterOpen);
-		if (depth <= 0 || afterOpen.trim() !== "") {
-			i++;
-			continue; // single-line or inline content: leave untouched
-		}
-		let j = i + 1;
-		let close = -1;
-		for (; j < lines.length; j++) {
-			if (mask[j]) continue;
-			const d = countDivDelta(lines[j]);
-			if (depth + d <= 0) {
-				if (/^\s*<\/div\s*>\s*$/i.test(lines[j])) close = j;
-				break;
-			}
-			depth += d;
-		}
-		if (close < 0) {
-			i++;
-			continue;
-		}
-		if (close > i + 1 && lines[i + 1].trim() !== "") insertAfter.add(i);
-		if (close - 1 > i && lines[close - 1].trim() !== "") insertBefore.add(close);
-		i = close + 1;
-	}
-	if (insertAfter.size === 0 && insertBefore.size === 0) return source;
 	const out: string[] = [];
-	lines.forEach((l, k) => {
-		if (insertBefore.has(k)) out.push("");
+	lines.forEach((l, i) => {
 		out.push(l);
-		if (insertAfter.has(k)) out.push("");
+		if (!mask[i] && markerAt(l, opts) && i + 1 < lines.length && lines[i + 1].trim() !== "") out.push("");
 	});
-	return out.join(nl);
+	return out.length === lines.length ? source : out.join(nl);
 }

@@ -14,7 +14,7 @@ import { buildQueue, counts, deckTree, type IndexedCard, inScope, type Scope } f
 import { type Grade, type Preview, previewAll, Rating, State } from "./scheduler";
 import { applyReview, newCardsStudiedToday, undoReview, type UndoEntry } from "./store";
 
-export const REVIEW_VIEW = "html-flashcards-review";
+export const REVIEW_VIEW = "obsidian-flashcards-review";
 
 const GRADE_LABEL: Record<number, string> = {
 	[Rating.Again]: "Again",
@@ -153,7 +153,7 @@ export class ReviewView extends ItemView {
 			empty.createEl("p", { text: "No cards found yet." });
 			const o = this.plugin.parserOptions();
 			empty.createEl("pre", {
-				text: `<div class="${o.cardClass}" title="Question">\n\nAnswer\n\n</div>\n\n<div class="${o.sectionClass}">\n\n### Question\nAnswer\n\n</div>`,
+				text: `<div class="${o.cardClass}" title="Question"></div>\n\nAnswer\n\n<div class="${o.endClass}"></div>\n\n<div class="${o.sectionClass}"></div>\n\n### Question\nAnswer\n\n<div class="${o.endClass}"></div>`,
 			});
 			return;
 		}

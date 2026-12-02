@@ -4,7 +4,7 @@
  *
  * File format (version 1):
  * {
- *   "format": "html-flashcards/review-data",
+ *   "format": "obsidian-flashcards/review-data",
  *   "version": 1,
  *   "cards":   { "<uuid>": CardRecord },
  *   "reviews": [ ReviewEntry ]
@@ -14,7 +14,9 @@ import { normalizeTitle, type ParsedCard } from "./parser";
 import { newStoredCard, type StoredCard, type StoredReviewLog } from "./scheduler";
 import { cyrb53 } from "./hash";
 
-export const FORMAT_ID = "html-flashcards/review-data";
+export const FORMAT_ID = "obsidian-flashcards/review-data";
+/** format id used before the plugin was renamed; identical structure */
+const LEGACY_FORMAT_IDS = ["html-flashcards/review-data"];
 export const CURRENT_VERSION = 1;
 
 export interface CardRecord {
@@ -79,6 +81,7 @@ export function loadStore(raw: string | null): LoadResult {
 	} catch (e) {
 		throw new StoreFormatError("Review data is not valid JSON: " + (e as Error).message);
 	}
+	if (typeof d === "object" && d !== null && LEGACY_FORMAT_IDS.includes(d.format as string)) d.format = FORMAT_ID;
 	if (typeof d !== "object" || d === null || d.format !== FORMAT_ID) {
 		throw new StoreFormatError(`Unknown file format (expected "format": "${FORMAT_ID}").`);
 	}

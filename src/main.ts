@@ -12,7 +12,8 @@ import {
 	type WorkspaceLeaf,
 } from "obsidian";
 import { randomId } from "./hash";
-import { normalizeMarkup, parseCards, type ParsedCard, type ParserOptions } from "./parser";
+import { convertLegacyMarkup } from "./migrate";
+import { fixMarkup, parseCards, type ParsedCard, type ParserOptions } from "./parser";
 import { counts, type IndexedCard, resolveDeck, type Scope } from "./queue";
 import { makeScheduler } from "./scheduler";
 import { DEFAULT_SETTINGS, type Settings, SettingsTab } from "./settings";
@@ -47,6 +48,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
+		this.updateMarkerStyles();
 		await this.loadReviewData();
 
 		this.registerView(REVIEW_VIEW, (leaf) => new ReviewView(leaf, this));
@@ -76,6 +78,29 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	onunload() {
 		for (const t of this.pendingScans.values()) window.clearTimeout(t);
+		this.styleEl?.remove();
+	}
+
+	private styleEl: HTMLStyleElement | null = null;
+
+	/**
+	 * Marker divs: hidden in Reading view (and hover previews), shown as a small
+	 * muted label in Live Preview so they can still be found and clicked.
+	 * Generated at runtime because the class names are configurable.
+	 */
+	updateMarkerStyles() {
+		const o = this.parserOptions();
+		const sel = (c: string) => `div.${CSS.escape(c)}:empty`;
+		const all = `:is(${[o.cardClass, o.sectionClass, o.endClass].map(sel).join(", ")})`;
+		this.styleEl ??= document.head.createEl("style", { attr: { id: "obsidian-flashcards-markers" } });
+		this.styleEl.textContent = [
+			`.markdown-preview-view ${all} { display: none; }`,
+			`.markdown-preview-view .el-div:has(> ${all}) { display: none; }`,
+			`.markdown-source-view ${all} { font-size: var(--font-ui-smaller); color: var(--text-faint); line-height: 1.6; }`,
+			`.markdown-source-view ${sel(o.cardClass)}::before { content: "🗂 " attr(title); }`,
+			`.markdown-source-view ${sel(o.sectionClass)}::before { content: "🗂 card section"; }`,
+			`.markdown-source-view ${sel(o.endClass)}::before { content: "🗂 end"; }`,
+		].join("\n");
 	}
 
 	// ------------------------------------------------------------- settings
@@ -88,6 +113,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 	async saveSettings(rescan = false) {
 		await this.saveData(this.settings);
 		this.scheduler = makeScheduler(this.settings);
+		this.updateMarkerStyles();
 		if (rescan) this.debouncedFullScan();
 		else this.notifyViews();
 	}
@@ -96,8 +122,9 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	parserOptions(): ParserOptions {
 		return {
-			cardClass: this.settings.cardClass || "card",
-			sectionClass: this.settings.sectionClass || "card-section",
+			cardClass: this.settings.cardClass || "flashcard",
+			sectionClass: this.settings.sectionClass || "flashcard-section",
+			endClass: this.settings.endClass || "flashcard-end",
 			unwrapCallouts: this.settings.unwrapCallouts,
 		};
 	}
@@ -118,8 +145,17 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		let raw: string | null = null;
 		try {
 			if (await adapter.exists(path)) raw = await adapter.read(path);
+			else if (!this.settings.dataPath) {
+				// data of the plugin's former id "html-flashcards"
+				const old = normalizePath(`${this.app.vault.configDir}/plugins/html-flashcards/review-data.json`);
+				if (await adapter.exists(old)) {
+					raw = await adapter.read(old);
+					await adapter.write(path, raw);
+					new Notice(`Flashcards: imported review data from ${old}.`);
+				}
+			}
 		} catch (e) {
-			console.error("[html-flashcards] reading review data failed", e);
+			console.error("[flashcards] reading review data failed", e);
 		}
 		try {
 			const r = loadStore(raw);
@@ -152,7 +188,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		try {
 			await this.app.vault.adapter.write(this.dataPath() + suffix, raw);
 		} catch (e) {
-			console.error("[html-flashcards] backup failed", e);
+			console.error("[flashcards] backup failed", e);
 		}
 	}
 
@@ -169,7 +205,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 			}
 			await adapter.write(path, serializeStore(this.data));
 		} catch (e) {
-			console.error("[html-flashcards] saving review data failed", e);
+			console.error("[flashcards] saving review data failed", e);
 			new Notice("Flashcards: saving review data failed – see console.");
 		}
 	}
@@ -245,7 +281,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 					try {
 						return { file, cards: await this.parseFile(file) };
 					} catch (e) {
-						console.warn("[html-flashcards] could not read", file.path, e);
+						console.warn("[flashcards] could not read", file.path, e);
 						unreadable.add(file.path);
 						return null;
 					}
@@ -304,7 +340,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		try {
 			cards = await this.parseFile(file);
 		} catch (e) {
-			console.warn("[html-flashcards] could not read", file.path, e);
+			console.warn("[flashcards] could not read", file.path, e);
 			return;
 		}
 		const hadCards = this.index.has(file.path);
@@ -434,16 +470,37 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		});
 		this.addCommand({
 			id: "fix-markup",
-			name: "Fix card markup in current note (blank lines)",
+			name: "Fix card markup in current note (blank lines after markers)",
 			editorCallback: (editor) => {
 				const src = editor.getValue();
-				const out = normalizeMarkup(src, this.parserOptions());
+				const out = fixMarkup(src, this.parserOptions());
 				if (out === src) new Notice("Flashcards: markup already fine.");
 				else {
 					editor.setValue(out);
 					new Notice("Flashcards: blank lines inserted.");
 				}
 			},
+		});
+		this.addCommand({
+			id: "convert-legacy-note",
+			name: "Convert old <div>…</div> cards in current note",
+			editorCallback: (editor) => {
+				const { source, converted } = convertLegacyMarkup(editor.getValue(), this.legacyClasses(), this.parserOptions());
+				if (converted) editor.setValue(source);
+				new Notice(`Flashcards: converted ${converted} card block${converted === 1 ? "" : "s"}.`);
+			},
+		});
+		this.addCommand({
+			id: "convert-legacy-vault",
+			name: "Convert old <div>…</div> cards in the whole vault",
+			callback: () =>
+				new ConfirmModal(
+					this,
+					"Convert old card markup in all notes?",
+					"Every note containing the old wrapper markup is rewritten to the marker form. Review history is kept. Consider a backup or a git commit of the vault first.",
+					() => this.convertVault(),
+					"Convert",
+				).open(),
 		});
 		this.addCommand({
 			id: "show-problems",
@@ -470,16 +527,41 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		const sel = editor.getSelection();
 		const o = this.parserOptions();
 		const from = editor.getCursor("from");
+		const end = `<div class="${o.endClass}"></div>`;
 		if (kind === "card") {
 			const open = `<div class="${o.cardClass}" title="`;
-			editor.replaceSelection(`${open}">\n\n${sel || ""}\n\n</div>\n`);
+			editor.replaceSelection(`${open}"></div>\n\n${sel}\n\n${end}\n`);
 			// cursor into the title attribute
 			editor.setCursor({ line: from.line, ch: from.ch + open.length });
 		} else {
 			const body = sel || "### Question\nAnswer";
-			editor.replaceSelection(`<div class="${o.sectionClass}">\n\n${body}\n\n</div>\n`);
+			editor.replaceSelection(`<div class="${o.sectionClass}"></div>\n\n${body}\n\n${end}\n`);
 			editor.setCursor({ line: from.line + 2, ch: 0 });
 		}
+	}
+
+	/** Wrapper classes of the old syntax (also with the current names, which were valid wrappers before). */
+	private legacyClasses() {
+		const o = this.parserOptions();
+		return { card: ["card", o.cardClass], section: ["card-section", o.sectionClass] };
+	}
+
+	private async convertVault() {
+		let notes = 0;
+		let blocks = 0;
+		for (const f of this.app.vault.getMarkdownFiles()) {
+			if (this.isExcluded(f.path)) continue;
+			await this.app.vault.process(f, (src) => {
+				const r = convertLegacyMarkup(src, this.legacyClasses(), this.parserOptions());
+				if (r.converted) {
+					notes++;
+					blocks += r.converted;
+				}
+				return r.source;
+			});
+		}
+		new Notice(`Flashcards: converted ${blocks} card block(s) in ${notes} note(s).`);
+		await this.fullScan();
 	}
 }
 
@@ -489,6 +571,7 @@ class ConfirmModal extends Modal {
 		private titleText: string,
 		private body: string,
 		private onConfirm: () => void | Promise<void>,
+		private confirmText = "Delete",
 	) {
 		super(plugin.app);
 	}
@@ -497,7 +580,7 @@ class ConfirmModal extends Modal {
 		this.contentEl.createEl("p", { text: this.body });
 		const row = this.contentEl.createDiv({ cls: "modal-button-container" });
 		row.createEl("button", { text: "Cancel" }).onclick = () => this.close();
-		const ok = row.createEl("button", { text: "Delete", cls: "mod-warning" });
+		const ok = row.createEl("button", { text: this.confirmText, cls: "mod-warning" });
 		ok.onclick = async () => {
 			this.close();
 			await this.onConfirm();
