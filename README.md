@@ -1,4 +1,4 @@
-# Obsidian Flashcards
+# HTML Flashcards
 
 Spaced-repetition flashcards that live **inside ordinary notes**. Cards are
 delimited by empty HTML marker lines: they are hidden in Reading view, appear as a
