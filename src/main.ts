@@ -80,7 +80,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	onunload() {
 		for (const t of this.pendingScans.values()) window.clearTimeout(t);
-		this.forEachDocument((doc) => doc.body.removeClass("hfc-reading-markers"));
+		this.forEachDocument((doc) => doc.body.removeClass("hfc-hide-markers"));
 	}
 
 	private forEachDocument(fn: (doc: Document) => void) {
@@ -90,8 +90,8 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 	}
 
 	applyMarkerVisibility() {
-		const on = this.settings.showMarkersInReading;
-		this.forEachDocument((doc) => doc.body.toggleClass("hfc-reading-markers", on));
+		const hide = this.settings.hideMarkersInEditor;
+		this.forEachDocument((doc) => doc.body.toggleClass("hfc-hide-markers", hide));
 	}
 
 	// ------------------------------------------------------------- settings
@@ -484,10 +484,10 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		});
 		this.addCommand({ id: "rescan", name: "Rescan vault", callback: () => this.fullScan() });
 		this.addCommand({
-			id: "toggle-reading-markers",
-			name: "Toggle card markers in Reading view",
+			id: "toggle-editor-markers",
+			name: "Toggle card markers in editing view",
 			callback: async () => {
-				this.settings.showMarkersInReading = !this.settings.showMarkersInReading;
+				this.settings.hideMarkersInEditor = !this.settings.hideMarkersInEditor;
 				await this.saveSettings();
 			},
 		});

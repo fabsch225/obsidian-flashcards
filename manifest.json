@@ -1,7 +1,7 @@
 {
   "id": "html-flashcards",
   "name": "HTML Flashcards",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "minAppVersion": "1.7.2",
   "description": "Spaced-repetition flashcards marked with invisible HTML markers inside your notes. FSRS scheduling.",
   "author": "fabsch225",

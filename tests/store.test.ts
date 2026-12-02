@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCards } from "../src/parser";
-import { buildQueue, counts, folderDefaultDeck, type IndexedCard, resolveDeck } from "../src/queue";
+import { buildQueue, counts, folderDefaultDeck, folderMatch, type IndexedCard, resolveDeck } from "../src/queue";
 import { makeScheduler, previewAll, Rating, State, DEFAULT_SCHEDULER_SETTINGS } from "../src/scheduler";
 import {
 	applyReview,
@@ -163,6 +163,29 @@ describe("deck resolution", () => {
 		expect(folderDefaultDeck("Uni/Algebra/Groups.md", folderDecks)).toBe("Study");
 		expect(folderDefaultDeck("University/x.md", folderDecks)).toBeUndefined();
 		expect(folderDefaultDeck("Empty/x.md", folderDecks)).toBeUndefined();
+	});
+
+	it("matches subfolders, bare folder names at any depth, case and NFD", () => {
+		const decks = [{ folder: "Algebraische Geometrie", deck: "Algebraische Topologie" }];
+		for (const p of [
+			"Algebraische Geometrie/a.md",
+			"Algebraische Geometrie/Kapitel 1/Schemata/b.md",
+			"Uni/WS 26/Algebraische Geometrie/c.md",
+			"Uni/algebraische geometrie/Sub/d.md",
+		])
+			expect(folderDefaultDeck(p, decks)).toBe("Algebraische Topologie");
+		expect(folderDefaultDeck("Uni/Algebraische Geometrie.md", decks)).toBeUndefined();
+		expect(folderDefaultDeck("Uni/Algebraische Geometrie II/x.md", decks)).toBeUndefined();
+		// macOS may hand out decomposed umlauts
+		expect(folderMatch("Übungen/x.md".normalize("NFD"), "Übungen")).toBe(7);
+		// a full path does not match the same name elsewhere
+		expect(folderMatch("Other/Uni/Topo/x.md", "Uni/Topo")).toBe(-1);
+		// the deeper configured folder wins
+		const nested = [
+			{ folder: "Uni", deck: "Study" },
+			{ folder: "Algebraische Geometrie", deck: "AG" },
+		];
+		expect(folderDefaultDeck("Uni/Algebraische Geometrie/x.md", nested)).toBe("AG");
 	});
 
 	it("ranks attribute > frontmatter > folder default > folder path", () => {

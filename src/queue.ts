@@ -17,17 +17,38 @@ export interface FolderDeck {
 	deck: string;
 }
 
-/** Deepest configured folder containing `path`, or undefined. */
+const canon = (s: string) => s.normalize("NFC").toLowerCase();
+
+/**
+ * Length of the part of `path` that is the configured folder `folder`, or -1
+ * if `path` is not inside it (subfolders included). `folder` is a path from
+ * the vault root ("Uni/Topologie"), or a bare folder name ("Topologie") that
+ * matches a folder of that name at any depth. Case and Unicode normalization
+ * (NFC vs. NFD, as macOS file names use) are ignored.
+ */
+export function folderMatch(path: string, folder: string): number {
+	const f = canon(folder.trim().replace(/^\/+|\/+$/g, ""));
+	const p = canon(path);
+	if (f === "") return 0;
+	if (p.startsWith(f + "/")) return f.length;
+	if (!f.includes("/")) {
+		// deepest occurrence of the name as a whole path segment
+		const at = p.lastIndexOf("/" + f + "/");
+		if (at >= 0) return at + 1 + f.length;
+	}
+	return -1;
+}
+
+/** Deck of the deepest configured folder containing `path`, or undefined. */
 export function folderDefaultDeck(path: string, folderDecks: FolderDeck[]): string | undefined {
 	let best: FolderDeck | undefined;
 	let bestLen = -1;
 	for (const fd of folderDecks) {
-		const f = fd.folder.trim().replace(/^\/+|\/+$/g, "");
 		if (!fd.deck.trim()) continue;
-		const inside = f === "" || path.startsWith(f + "/");
-		if (inside && f.length > bestLen) {
+		const len = folderMatch(path, fd.folder);
+		if (len > bestLen) {
 			best = fd;
-			bestLen = f.length;
+			bestLen = len;
 		}
 	}
 	return best?.deck;

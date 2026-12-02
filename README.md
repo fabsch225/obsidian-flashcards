@@ -1,9 +1,10 @@
 # HTML Flashcards
 
 Spaced-repetition flashcards that live **inside ordinary notes**. Cards are
-delimited by empty HTML marker lines: they appear as a small muted label in Live
-Preview, are hidden in Reading view (switchable: setting or command **Toggle card
-markers in Reading view**), and show as source in Source mode. The card
+delimited by empty HTML marker lines: they are hidden in Reading view, appear as a
+small muted label in Live Preview (can be hidden: setting *Hide markers in editing
+view* or command **Toggle card markers in editing view**), and show as source in
+Source mode. The card
 content itself is ordinary markdown, so math, highlights, links and code render
 exactly as in the rest of the note. Scheduling uses **FSRS** (the algorithm in
 current Anki), vendored as a git submodule
@@ -110,8 +111,9 @@ Inside the `title` attribute, write `"` as `&quot;` or use single quotes
 | Markup inside code fences and frontmatter is ignored | lets you document the syntax inside your vault |
 
 **Deck** = `deck` attribute → frontmatter `flashcards-deck: …` → the default
-deck of the deepest folder configured under *Settings → Decks* → the note's
-folder path. Decks nest with `/`.
+deck of the deepest folder configured under *Settings → Decks* (applies to the
+folder and all its subfolders; enter a path from the vault root or just a folder
+name) → the note's folder path. Decks nest with `/`.
 
 ### Card identity (how reviews stay attached when you edit)
 

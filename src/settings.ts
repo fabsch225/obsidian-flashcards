@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, PluginSettingTab, Setting, TFolder } from "obsidian";
 import type HtmlFlashcardsPlugin from "./main";
-import type { FolderDeck } from "./queue";
+import { type FolderDeck, folderMatch } from "./queue";
 import { DEFAULT_SCHEDULER_SETTINGS, type SchedulerSettings } from "./scheduler";
 
 export interface Settings extends SchedulerSettings {
@@ -9,8 +9,8 @@ export interface Settings extends SchedulerSettings {
 	deckProperty: string;
 	/** default deck for all cards below a folder (deepest match wins) */
 	folderDecks: FolderDeck[];
-	/** show the card markers as labels in Reading view */
-	showMarkersInReading: boolean;
+	/** hide the card markers in Live Preview (Reading view always hides them) */
+	hideMarkersInEditor: boolean;
 	newPerDay: number;
 	/** learning cards due within this many minutes are shown again in the same session */
 	learnAheadMinutes: number;
@@ -27,7 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	unwrapCallouts: true,
 	deckProperty: "flashcards-deck",
 	folderDecks: [],
-	showMarkersInReading: false,
+	hideMarkersInEditor: false,
 	newPerDay: 20,
 	learnAheadMinutes: 20,
 	dataPath: "",
@@ -41,6 +41,14 @@ export class SettingsTab extends PluginSettingTab {
 		private plugin: HtmlFlashcardsPlugin,
 	) {
 		super(app, plugin);
+	}
+
+	/** Whether `folder` (path or bare name) names an existing vault folder. */
+	private folderExists(folder: string): boolean {
+		if (!folder.trim()) return false;
+		return this.app.vault
+			.getAllLoadedFiles()
+			.some((f) => f instanceof TFolder && !f.isRoot() && folderMatch(f.path + "/", folder) === f.path.normalize("NFC").length);
 	}
 
 	display(): void {
@@ -105,33 +113,38 @@ export class SettingsTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Show markers in Reading view")
-			.setDesc("show card start and end markers as small labels in Reading view (they are always shown in Live Preview)")
+			.setName("Hide markers in editing view")
+			.setDesc("hide the small card start/end labels in Live Preview (Reading view never shows them)")
 			.addToggle((t) =>
-				t.setValue(p.settings.showMarkersInReading).onChange(async (v) => {
-					p.settings.showMarkersInReading = v;
+				t.setValue(p.settings.hideMarkersInEditor).onChange(async (v) => {
+					p.settings.hideMarkersInEditor = v;
 					await p.saveSettings();
 				}),
 			);
 
 		new Setting(containerEl).setName("Decks").setHeading();
 		new Setting(containerEl).setDesc(
-			"Default deck for every card below a folder; the deepest matching folder wins. " +
+			"Default deck for every card in a folder and all its subfolders. Enter a path from the vault root " +
+				"or just a folder name (matched at any depth); the deepest matching folder wins. " +
 				"A deck attribute on the card or the frontmatter property overrides it. Without any, the folder path is the deck.",
 		);
 		p.settings.folderDecks.forEach((fd, i) => {
 			const row = new Setting(containerEl).setClass("hfc-folder-deck");
+			const hint = () => row.setDesc(this.folderExists(fd.folder) ? "" : "No folder with this path or name in the vault.");
 			row.addText((t) => {
 				t.setPlaceholder("Folder").setValue(fd.folder);
 				new FolderSuggest(this.app, t.inputEl, async (v) => {
 					fd.folder = v;
+					hint();
 					await p.saveSettings(true);
 				});
 				t.onChange(async (v) => {
 					fd.folder = v.trim();
+					hint();
 					await p.saveSettings(true);
 				});
 			});
+			if (fd.folder) hint();
 			row.addText((t) =>
 				t
 					.setPlaceholder("Deck, e.g. Math/Topology")
