@@ -1,12 +1,14 @@
-# Builds the plugin and publishes a GitHub release when a version tag (x.y.z) is pushed.
-# Obsidian installs main.js, manifest.json and styles.css from the release whose tag
-# equals the version in manifest.json.
+# Publishes a GitHub release whenever manifest.json on main carries a version
+# that has no release yet (bump the version in manifest.json + versions.json to
+# release). Obsidian installs main.js, manifest.json and styles.css from the
+# release whose tag equals that version.
 name: Release
 
 on:
   push:
-    tags:
-      - "*.*.*"
+    branches: [main]
+    paths: [manifest.json, .github/workflows/release.yml]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -24,21 +26,33 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Check tag matches manifest version
-        run: |
-          v=$(node -p "require('./manifest.json').version")
-          if [ "$v" != "${GITHUB_REF_NAME}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match manifest version $v"; exit 1
-          fi
-
-      - run: npm ci
-      - run: npm test
-      - run: npm run lint
-      - run: npm run build
-
-      - name: Create release
+      - name: Version from manifest
+        id: version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" main.js manifest.json styles.css \
-            --title "${GITHUB_REF_NAME}" --generate-notes
+          v=$(node -p "require('./manifest.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "$v" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"; echo "Release $v already exists"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.version.outputs.exists == 'false'
+        run: npm ci
+      - if: steps.version.outputs.exists == 'false'
+        run: npm test
+      - if: steps.version.outputs.exists == 'false'
+        run: npm run lint
+      - if: steps.version.outputs.exists == 'false'
+        run: npm run build
+
+      - name: Create release
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          gh release create "$v" main.js manifest.json styles.css \
+            --target "${GITHUB_SHA}" --title "$v" --generate-notes
