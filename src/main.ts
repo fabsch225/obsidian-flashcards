@@ -12,7 +12,7 @@ import {
 	type WorkspaceLeaf,
 } from "obsidian";
 import { randomId } from "./hash";
-import { fixMarkup, parseCards, type ParsedCard, type ParserOptions } from "./parser";
+import { DEFAULT_PARSER_OPTIONS, fixMarkup, parseCards, type ParsedCard, type ParserOptions } from "./parser";
 import { counts, type IndexedCard, resolveDeck, type Scope } from "./queue";
 import { makeScheduler } from "./scheduler";
 import { DEFAULT_SETTINGS, type Settings, SettingsTab } from "./settings";
@@ -47,7 +47,6 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
-		this.updateMarkerStyles();
 		await this.loadReviewData();
 
 		this.registerView(REVIEW_VIEW, (leaf) => new ReviewView(leaf, this));
@@ -77,42 +76,19 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	onunload() {
 		for (const t of this.pendingScans.values()) window.clearTimeout(t);
-		this.styleEl?.remove();
-	}
-
-	private styleEl: HTMLStyleElement | null = null;
-
-	/**
-	 * Marker divs: hidden in Reading view (and hover previews), shown as a small
-	 * muted label in Live Preview so they can still be found and clicked.
-	 * Generated at runtime because the class names are configurable.
-	 */
-	updateMarkerStyles() {
-		const o = this.parserOptions();
-		const sel = (c: string) => `div.${CSS.escape(c)}:empty`;
-		const all = `:is(${[o.cardClass, o.sectionClass, o.endClass].map(sel).join(", ")})`;
-		this.styleEl ??= document.head.createEl("style", { attr: { id: "html-flashcards-markers" } });
-		this.styleEl.textContent = [
-			`.markdown-preview-view ${all} { display: none; }`,
-			`.markdown-preview-view .el-div:has(> ${all}) { display: none; }`,
-			`.markdown-source-view ${all} { font-size: var(--font-ui-smaller); color: var(--text-faint); line-height: 1.6; }`,
-			`.markdown-source-view ${sel(o.cardClass)}::before { content: "🗂 " attr(title); }`,
-			`.markdown-source-view ${sel(o.sectionClass)}::before { content: "🗂 card section"; }`,
-			`.markdown-source-view ${sel(o.endClass)}::before { content: "🗂 end"; }`,
-		].join("\n");
 	}
 
 	// ------------------------------------------------------------- settings
 
 	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		const saved = (await this.loadData()) as Partial<Settings> | null;
+		this.settings = { ...DEFAULT_SETTINGS, ...saved };
 		this.scheduler = makeScheduler(this.settings);
 	}
 
 	async saveSettings(rescan = false) {
 		await this.saveData(this.settings);
 		this.scheduler = makeScheduler(this.settings);
-		this.updateMarkerStyles();
 		if (rescan) this.debouncedFullScan();
 		else this.notifyViews();
 	}
@@ -121,9 +97,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	parserOptions(): ParserOptions {
 		return {
-			cardClass: this.settings.cardClass || "flashcard",
-			sectionClass: this.settings.sectionClass || "flashcard-section",
-			endClass: this.settings.endClass || "flashcard-end",
+			...DEFAULT_PARSER_OPTIONS,
 			unwrapCallouts: this.settings.unwrapCallouts,
 		};
 	}
@@ -234,7 +208,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	private noteDeck(file: TFile): string | undefined {
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-		const v = fm?.[this.settings.deckProperty];
+		const v: unknown = fm?.[this.settings.deckProperty];
 		return typeof v === "string" && v.trim() ? v : undefined;
 	}
 

@@ -1,7 +1,7 @@
 import esbuild from "esbuild";
 import process from "node:process";
 import path from "node:path";
-import builtins from "builtin-modules";
+import { builtinModules } from "node:module";
 
 const prod = process.argv[2] === "production";
 
@@ -16,7 +16,8 @@ const context = await esbuild.context({
 		"electron",
 		"@codemirror/*",
 		"@lezer/*",
-		...builtins,
+		...builtinModules,
+		...builtinModules.map((m) => `node:${m}`),
 	],
 	alias: { "ts-fsrs": tsFsrsEntry },
 	format: "cjs",

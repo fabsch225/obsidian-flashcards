@@ -11,7 +11,7 @@
  * }
  */
 import { normalizeTitle, type ParsedCard } from "./parser";
-import { newStoredCard, type StoredCard, type StoredReviewLog } from "./scheduler";
+import { newStoredCard, State, type StoredCard, type StoredReviewLog } from "./scheduler";
 import { cyrb53 } from "./hash";
 
 export const FORMAT_ID = "html-flashcards/review-data";
@@ -77,7 +77,7 @@ export function loadStore(raw: string | null): LoadResult {
 	}
 	let d: Record<string, unknown>;
 	try {
-		d = JSON.parse(raw);
+		d = JSON.parse(raw) as Record<string, unknown>;
 	} catch (e) {
 		throw new StoreFormatError("Review data is not valid JSON: " + (e as Error).message);
 	}
@@ -310,7 +310,7 @@ export function newCardsStudiedToday(data: StoreData, now: Date): number {
 	start.setHours(0, 0, 0, 0);
 	let n = 0;
 	for (const e of data.reviews) {
-		if (e.state === 0 && new Date(e.review) >= start) n++;
+		if (e.state === State.New && new Date(e.review) >= start) n++;
 	}
 	return n;
 }

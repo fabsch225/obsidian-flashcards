@@ -107,7 +107,6 @@ Inside the `title` attribute, write `"` as `&quot;` or use single quotes
 | Attributes are separated by whitespace, values quoted with `"` or `'` | standard HTML |
 | Optional attributes `deck="Math/Topology"` and `id="covering-def"` (the `data-` prefix also works) | `deck` overrides the deck; `id` gives the card a permanent identity (see below) |
 | Markup inside code fences and frontmatter is ignored | lets you document the syntax inside your vault |
-| Class names can be changed in the settings | the hiding/label styles follow the configured names. Avoid `card`: Obsidian styles `.card` itself (framed box) |
 
 **Deck** = `deck` attribute → frontmatter `flashcards-deck: …` → the note's folder.
 Decks nest with `/`.

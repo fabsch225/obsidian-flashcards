@@ -314,3 +314,19 @@
 
 /* status bar */
 .hfc-status { cursor: pointer; }
+
+/* ------------------------------------------------------- markers in notes */
+
+/* Reading view (and hover previews): markers are invisible */
+.markdown-preview-view :is(div.flashcard, div.flashcard-section, div.flashcard-end):empty { display: none; }
+.markdown-preview-view .el-div:has(> :is(div.flashcard, div.flashcard-section, div.flashcard-end):empty) { display: none; }
+
+/* Live Preview: a small muted label, so the marker can still be found and clicked */
+.markdown-source-view :is(div.flashcard, div.flashcard-section, div.flashcard-end):empty {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	line-height: 1.6;
+}
+.markdown-source-view div.flashcard:empty::before { content: "🗂 " attr(title); }
+.markdown-source-view div.flashcard-section:empty::before { content: "🗂 card section"; }
+.markdown-source-view div.flashcard-end:empty::before { content: "🗂 end"; }

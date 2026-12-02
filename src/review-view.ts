@@ -78,14 +78,14 @@ export class ReviewView extends ItemView {
 		this.registerDomEvent(window, "keydown", (e) => this.onKey(e));
 		// internal links inside rendered cards: open in a new tab, keep the session
 		this.registerDomEvent(this.contentEl, "click", (e) => {
-			const a = (e.target as HTMLElement).closest?.("a.internal-link") as HTMLAnchorElement | null;
+			const a = (e.target as HTMLElement).closest?.<HTMLAnchorElement>("a.internal-link");
 			if (!a) return;
 			e.preventDefault();
 			const href = a.getAttribute("data-href") ?? a.getAttribute("href") ?? "";
 			void this.app.workspace.openLinkText(href, this.currentPath(), Keymap.isModEvent(e) || "tab");
 		});
 		this.registerDomEvent(this.contentEl, "mouseover", (e) => {
-			const a = (e.target as HTMLElement).closest?.("a.internal-link") as HTMLAnchorElement | null;
+			const a = (e.target as HTMLElement).closest?.<HTMLAnchorElement>("a.internal-link");
 			if (!a) return;
 			this.app.workspace.trigger("hover-link", {
 				event: e,
@@ -449,7 +449,7 @@ export class ReviewView extends ItemView {
 			else void this.grade(Rating.Good);
 		} else if (["1", "2", "3", "4"].includes(e.key) && s.revealed) {
 			e.preventDefault();
-			void this.grade(Number(e.key) as Grade);
+			void this.grade(Number(e.key));
 		} else if (e.key.toLowerCase() === "u") {
 			e.preventDefault();
 			void this.undo();
