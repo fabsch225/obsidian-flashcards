@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCards } from "../src/parser";
-import { buildQueue, counts, type IndexedCard, resolveDeck } from "../src/queue";
+import { buildQueue, counts, folderDefaultDeck, type IndexedCard, resolveDeck } from "../src/queue";
 import { makeScheduler, previewAll, Rating, State, DEFAULT_SCHEDULER_SETTINGS } from "../src/scheduler";
 import {
 	applyReview,
@@ -147,5 +147,30 @@ describe("format rename", () => {
 		const r = loadStore(JSON.stringify({ format: "obsidian-flashcards/review-data", version: 1, cards: {}, reviews: [] }));
 		expect(r.data.format).toBe(FORMAT_ID);
 		expect(r.readOnly).toBe(false);
+	});
+});
+
+describe("deck resolution", () => {
+	const folderDecks = [
+		{ folder: "Uni", deck: "Study" },
+		{ folder: "Uni/Topology/", deck: "Math/Topology" },
+		{ folder: "Empty", deck: "" },
+	];
+	const parsed = (deck?: string) => ({ ...parseCards(card("Q", "A")).cards[0], deck });
+
+	it("uses the deepest configured folder", () => {
+		expect(folderDefaultDeck("Uni/Topology/Coverings.md", folderDecks)).toBe("Math/Topology");
+		expect(folderDefaultDeck("Uni/Algebra/Groups.md", folderDecks)).toBe("Study");
+		expect(folderDefaultDeck("University/x.md", folderDecks)).toBeUndefined();
+		expect(folderDefaultDeck("Empty/x.md", folderDecks)).toBeUndefined();
+	});
+
+	it("ranks attribute > frontmatter > folder default > folder path", () => {
+		const p = "Uni/Topology/Coverings.md";
+		expect(resolveDeck(parsed("Card/Deck"), "Note deck", p, folderDecks)).toBe("Card/Deck");
+		expect(resolveDeck(parsed(), "Note deck", p, folderDecks)).toBe("Note deck");
+		expect(resolveDeck(parsed(), undefined, p, folderDecks)).toBe("Math/Topology");
+		expect(resolveDeck(parsed(), undefined, "Other/x.md", folderDecks)).toBe("Other");
+		expect(resolveDeck(parsed(), undefined, "x.md", [])).toBe("Default");
 	});
 });

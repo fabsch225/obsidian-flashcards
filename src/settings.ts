@@ -1,11 +1,16 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { AbstractInputSuggest, App, PluginSettingTab, Setting, TFolder } from "obsidian";
 import type HtmlFlashcardsPlugin from "./main";
+import type { FolderDeck } from "./queue";
 import { DEFAULT_SCHEDULER_SETTINGS, type SchedulerSettings } from "./scheduler";
 
 export interface Settings extends SchedulerSettings {
 	unwrapCallouts: boolean;
 	/** frontmatter key that sets the deck of all cards of a note */
 	deckProperty: string;
+	/** default deck for all cards below a folder (deepest match wins) */
+	folderDecks: FolderDeck[];
+	/** show the card markers as labels in Reading view */
+	showMarkersInReading: boolean;
 	newPerDay: number;
 	/** learning cards due within this many minutes are shown again in the same session */
 	learnAheadMinutes: number;
@@ -21,6 +26,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	...DEFAULT_SCHEDULER_SETTINGS,
 	unwrapCallouts: true,
 	deckProperty: "flashcards-deck",
+	folderDecks: [],
+	showMarkersInReading: false,
 	newPerDay: 20,
 	learnAheadMinutes: 20,
 	dataPath: "",
@@ -97,6 +104,62 @@ export class SettingsTab extends PluginSettingTab {
 				}),
 			);
 
+		new Setting(containerEl)
+			.setName("Show markers in Reading view")
+			.setDesc("show card start and end markers as small labels in Reading view (they are always shown in Live Preview)")
+			.addToggle((t) =>
+				t.setValue(p.settings.showMarkersInReading).onChange(async (v) => {
+					p.settings.showMarkersInReading = v;
+					await p.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl).setName("Decks").setHeading();
+		new Setting(containerEl).setDesc(
+			"Default deck for every card below a folder; the deepest matching folder wins. " +
+				"A deck attribute on the card or the frontmatter property overrides it. Without any, the folder path is the deck.",
+		);
+		p.settings.folderDecks.forEach((fd, i) => {
+			const row = new Setting(containerEl).setClass("hfc-folder-deck");
+			row.addText((t) => {
+				t.setPlaceholder("Folder").setValue(fd.folder);
+				new FolderSuggest(this.app, t.inputEl, async (v) => {
+					fd.folder = v;
+					await p.saveSettings(true);
+				});
+				t.onChange(async (v) => {
+					fd.folder = v.trim();
+					await p.saveSettings(true);
+				});
+			});
+			row.addText((t) =>
+				t
+					.setPlaceholder("Deck, e.g. Math/Topology")
+					.setValue(fd.deck)
+					.onChange(async (v) => {
+						fd.deck = v.trim();
+						await p.saveSettings(true);
+					}),
+			);
+			row.addExtraButton((b) =>
+				b
+					.setIcon("trash-2")
+					.setTooltip("Remove")
+					.onClick(async () => {
+						p.settings.folderDecks.splice(i, 1);
+						await p.saveSettings(true);
+						this.display();
+					}),
+			);
+		});
+		new Setting(containerEl).addButton((b) =>
+			b.setButtonText("Add folder deck").onClick(async () => {
+				p.settings.folderDecks.push({ folder: "", deck: "" });
+				await p.saveSettings();
+				this.display();
+			}),
+		);
+
 		new Setting(containerEl).setName("Study").setHeading();
 		num("New cards per day", "", "newPerDay");
 		num("Learn-ahead (minutes)", "learning cards due within this window are shown again in the same session", "learnAheadMinutes");
@@ -144,5 +207,34 @@ export class SettingsTab extends PluginSettingTab {
 					.setWarning()
 					.onClick(() => p.pruneNow()),
 			);
+	}
+}
+
+/** Suggests existing vault folders while typing. */
+class FolderSuggest extends AbstractInputSuggest<TFolder> {
+	constructor(
+		app: App,
+		input: HTMLInputElement,
+		private onPick: (path: string) => void | Promise<void>,
+	) {
+		super(app, input);
+	}
+
+	getSuggestions(query: string): TFolder[] {
+		const q = query.toLowerCase();
+		return this.app.vault
+			.getAllLoadedFiles()
+			.filter((f): f is TFolder => f instanceof TFolder && !f.isRoot() && f.path.toLowerCase().includes(q))
+			.slice(0, 50);
+	}
+
+	renderSuggestion(folder: TFolder, el: HTMLElement): void {
+		el.setText(folder.path);
+	}
+
+	selectSuggestion(folder: TFolder): void {
+		this.setValue(folder.path);
+		void this.onPick(folder.path);
+		this.close();
 	}
 }

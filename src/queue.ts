@@ -12,9 +12,35 @@ export interface IndexedCard {
 
 export const ROOT_DECK = "Default";
 
-/** Deck from card attribute > note frontmatter > folder path. */
-export function resolveDeck(card: ParsedCard, noteDeck: string | undefined, path: string): string {
-	const d = card.deck ?? noteDeck;
+export interface FolderDeck {
+	folder: string;
+	deck: string;
+}
+
+/** Deepest configured folder containing `path`, or undefined. */
+export function folderDefaultDeck(path: string, folderDecks: FolderDeck[]): string | undefined {
+	let best: FolderDeck | undefined;
+	let bestLen = -1;
+	for (const fd of folderDecks) {
+		const f = fd.folder.trim().replace(/^\/+|\/+$/g, "");
+		if (!fd.deck.trim()) continue;
+		const inside = f === "" || path.startsWith(f + "/");
+		if (inside && f.length > bestLen) {
+			best = fd;
+			bestLen = f.length;
+		}
+	}
+	return best?.deck;
+}
+
+/** Deck from card/section attribute > note frontmatter > folder default (settings) > folder path. */
+export function resolveDeck(
+	card: ParsedCard,
+	noteDeck: string | undefined,
+	path: string,
+	folderDecks: FolderDeck[] = [],
+): string {
+	const d = card.deck ?? noteDeck ?? folderDefaultDeck(path, folderDecks);
 	if (d) return normalizeDeck(d);
 	const slash = path.lastIndexOf("/");
 	return slash > 0 ? path.slice(0, slash) : ROOT_DECK;

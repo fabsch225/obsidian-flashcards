@@ -317,16 +317,20 @@
 
 /* ------------------------------------------------------- markers in notes */
 
-/* Reading view (and hover previews): markers are invisible */
-.markdown-preview-view :is(div.flashcard, div.flashcard-section, div.flashcard-end):empty { display: none; }
-.markdown-preview-view .el-div:has(> :is(div.flashcard, div.flashcard-section, div.flashcard-end):empty) { display: none; }
+/* Reading view (and hover previews): hidden unless "Show markers in Reading view" is on */
+body:not(.hfc-reading-markers) .markdown-preview-view :is(div.flashcard, div.flashcard-section, div.flashcard-end):empty { display: none; }
+body:not(.hfc-reading-markers) .markdown-preview-view .el-div:has(> :is(div.flashcard, div.flashcard-section, div.flashcard-end):empty) { display: none; }
 
-/* Live Preview: a small muted label, so the marker can still be found and clicked */
-.markdown-source-view :is(div.flashcard, div.flashcard-section, div.flashcard-end):empty {
+/* Live Preview always, Reading view when switched on: a small muted label */
+:is(.markdown-source-view, .hfc-reading-markers .markdown-preview-view) :is(div.flashcard, div.flashcard-section, div.flashcard-end):empty {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-faint);
 	line-height: 1.6;
 }
-.markdown-source-view div.flashcard:empty::before { content: "🗂 " attr(title); }
-.markdown-source-view div.flashcard-section:empty::before { content: "🗂 card section"; }
-.markdown-source-view div.flashcard-end:empty::before { content: "🗂 end"; }
+:is(.markdown-source-view, .hfc-reading-markers .markdown-preview-view) div.flashcard:empty::before { content: "🗂 " attr(title); }
+:is(.markdown-source-view, .hfc-reading-markers .markdown-preview-view) div.flashcard-section:empty::before { content: "🗂 card section"; }
+:is(.markdown-source-view, .hfc-reading-markers .markdown-preview-view) div.flashcard-end:empty::before { content: "🗂 end"; }
+
+/* settings: folder → deck rows */
+.hfc-folder-deck .setting-item-control { flex-wrap: wrap; gap: var(--size-4-2); }
+.hfc-folder-deck input { flex: 1 1 10em; min-width: 0; }

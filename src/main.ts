@@ -52,6 +52,10 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		this.registerView(REVIEW_VIEW, (leaf) => new ReviewView(leaf, this));
 		this.addSettingTab(new SettingsTab(this.app, this));
 
+		// Reading-view marker labels: a body class, applied to popout windows as well
+		this.applyMarkerVisibility();
+		this.registerEvent(this.app.workspace.on("window-open", () => this.applyMarkerVisibility()));
+
 		this.addRibbonIcon("layers", "Flashcards", () => this.openView({ kind: "home" }));
 		if (!Platform.isMobile) {
 			this.statusEl = this.addStatusBarItem();
@@ -76,6 +80,18 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	onunload() {
 		for (const t of this.pendingScans.values()) window.clearTimeout(t);
+		this.forEachDocument((doc) => doc.body.removeClass("hfc-reading-markers"));
+	}
+
+	private forEachDocument(fn: (doc: Document) => void) {
+		const docs = new Set<Document>([activeDocument]);
+		this.app.workspace.iterateAllLeaves((leaf) => docs.add(leaf.view.containerEl.doc));
+		docs.forEach(fn);
+	}
+
+	applyMarkerVisibility() {
+		const on = this.settings.showMarkersInReading;
+		this.forEachDocument((doc) => doc.body.toggleClass("hfc-reading-markers", on));
 	}
 
 	// ------------------------------------------------------------- settings
@@ -83,12 +99,15 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 	async loadSettings() {
 		const saved = (await this.loadData()) as Partial<Settings> | null;
 		this.settings = { ...DEFAULT_SETTINGS, ...saved };
+		// own copy: never mutate the default array
+		this.settings.folderDecks = (saved?.folderDecks ?? []).map((fd) => ({ ...fd }));
 		this.scheduler = makeScheduler(this.settings);
 	}
 
 	async saveSettings(rescan = false) {
 		await this.saveData(this.settings);
 		this.scheduler = makeScheduler(this.settings);
+		this.applyMarkerVisibility();
 		if (rescan) this.debouncedFullScan();
 		else this.notifyViews();
 	}
@@ -227,7 +246,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 			return;
 		}
 		const nd = this.noteDeck(file);
-		const list = cards.map((c) => ({ id: ids.get(c)!, path: file.path, deck: resolveDeck(c, nd, file.path), card: c }));
+		const list = cards.map((c) => ({ id: ids.get(c)!, path: file.path, deck: resolveDeck(c, nd, file.path, this.settings.folderDecks), card: c }));
 		this.index.set(file.path, list);
 		for (const c of list) this.byId.set(c.id, c);
 	}
@@ -464,6 +483,14 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 			},
 		});
 		this.addCommand({ id: "rescan", name: "Rescan vault", callback: () => this.fullScan() });
+		this.addCommand({
+			id: "toggle-reading-markers",
+			name: "Toggle card markers in Reading view",
+			callback: async () => {
+				this.settings.showMarkersInReading = !this.settings.showMarkersInReading;
+				await this.saveSettings();
+			},
+		});
 	}
 
 	private wrap(editor: Editor, kind: "card" | "section") {
