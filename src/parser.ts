@@ -98,17 +98,30 @@ export interface UnwrappedCallout {
 	body: string;
 }
 
+/** A line that starts a new block, so it cannot continue a quoted paragraph lazily. */
+const BLOCK_START = /^ {0,3}(?:#{1,6}(?:\s|$)|`{3,}|~{3,}|<|(?:[-*_][ \t]*){3,}$|[-+*][ \t]|\d{1,9}[.)][ \t])/;
+
 /**
  * Returns the content of `md` if it consists of exactly one callout, else null.
  * One level of "> " is removed, so nested callouts inside are kept intact.
+ * Unquoted lines that continue a paragraph of the callout ("lazy continuation",
+ * e.g. a `$$…$$` line without `>`) belong to it, as in Obsidian's rendering.
  */
 export function unwrapCallout(md: string): UnwrappedCallout | null {
 	const lines = trimBlankLines(md.split("\n"));
 	if (lines.length === 0) return null;
 	const head = CALLOUT_HEAD.exec(lines[0]);
 	if (!head) return null;
-	// a blank (non-quoted) line would end the callout -> more than one block
-	if (!lines.every((l) => QUOTE_LINE.test(l))) return null;
+	for (let i = 1; i < lines.length; i++) {
+		const l = lines[i];
+		if (QUOTE_LINE.test(l)) continue;
+		// a blank line ends the callout: anything after it is a second block
+		if (l.trim() === "") return null;
+		// lazy continuation only follows a quoted (or lazy) line with text, and
+		// a line that opens a new block (heading, list, fence, HTML) ends the callout
+		const prev = lines[i - 1].replace(/^ {0,3}>[ \t]?/, "").trim();
+		if (prev === "" || BLOCK_START.test(l)) return null;
+	}
 	const inner = lines.slice(1).map((l) => l.replace(/^ {0,3}> ?/, ""));
 	return {
 		type: head[1].toLowerCase(),

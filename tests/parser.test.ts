@@ -174,3 +174,39 @@ describe("fixMarkup", () => {
 		expect(fixMarkup(fixed)).toBe(fixed);
 	});
 });
+
+describe("callouts with lazy continuation lines", () => {
+	it("keeps unquoted continuation lines (e.g. display math) inside the callout", () => {
+		const body = [
+			"> [!theorem] The structure sheaf on Spec A.",
+			"> 1. One has $S_f := \\{ f^n \\}$ and",
+			"$$A_f=S_f^{-1} A  \\xrightarrow[]{\\cong} S(f)^{-1} A$$",
+			"> 2. There is a unique sheaf of rings $\\mathcal O_X$ s. t.",
+			"$$\\mathcal O_X(D(f)) \\cong A_f$$",
+			"> 3. For $x=\\mathfrak p$ one has $\\mathcal O_x = A_{\\mathfrak p}$",
+		].join("\n");
+		const src = `<div class="flashcard"></div>\n\n${body}\n\n\n<div class="flashcard-end"></div>`;
+		const [c] = parseCards(src).cards;
+		expect(c).toMatchObject({ title: "The structure sheaf on Spec A.", callout: "theorem" });
+		expect(c.body).toBe(
+			[
+				"1. One has $S_f := \\{ f^n \\}$ and",
+				"$$A_f=S_f^{-1} A  \\xrightarrow[]{\\cong} S(f)^{-1} A$$",
+				"2. There is a unique sheaf of rings $\\mathcal O_X$ s. t.",
+				"$$\\mathcal O_X(D(f)) \\cong A_f$$",
+				"3. For $x=\\mathfrak p$ one has $\\mathcal O_x = A_{\\mathfrak p}$",
+			].join("\n"),
+		);
+	});
+
+	it("does not treat a following block as part of the callout", () => {
+		const card = (b: string) => `<div class="flashcard" title="Q"></div>\n\n${b}\n\n<div class="flashcard-end"></div>`;
+		// a list, heading or HTML line right after the callout starts a new block
+		expect(parseCards(card("> [!note] x\n> y\n- item")).cards[0].callout).toBeUndefined();
+		expect(parseCards(card("> [!note] x\n> y\n## heading")).cards[0].callout).toBeUndefined();
+		// after an empty quoted line there is no paragraph to continue
+		expect(parseCards(card("> [!note] x\n> y\n>\nlazy?")).cards[0].callout).toBeUndefined();
+		// a lazy line right after the header continues the title paragraph
+		expect(parseCards(card("> [!note] x\ncontinued")).cards[0]).toMatchObject({ callout: "note", body: "continued" });
+	});
+});
