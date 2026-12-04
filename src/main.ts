@@ -11,7 +11,9 @@ import {
 	TFile,
 	type WorkspaceLeaf,
 } from "obsidian";
+import { BASES_VIEW_ID, FlashcardsBaseView } from "./base-view";
 import { randomId } from "./hash";
+import { markerTitles } from "./marker-titles";
 import { DEFAULT_PARSER_OPTIONS, fixMarkup, parseCards, type ParsedCard, type ParserOptions } from "./parser";
 import { counts, type IndexedCard, resolveDeck, type Scope } from "./queue";
 import { makeScheduler } from "./scheduler";
@@ -50,6 +52,14 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		await this.loadReviewData();
 
 		this.registerView(REVIEW_VIEW, (leaf) => new ReviewView(leaf, this));
+		// Anki-like card browser as a view type of Obsidian Bases (returns false if Bases is off)
+		this.registerBasesView(BASES_VIEW_ID, {
+			name: "Flashcards",
+			icon: "layers",
+			factory: (controller, containerEl) => new FlashcardsBaseView(controller, containerEl, this),
+		});
+		// Live Preview: question on each card's start marker
+		this.registerEditorExtension(markerTitles);
 		this.addSettingTab(new SettingsTab(this.app, this));
 
 		// Reading-view marker labels: a body class, applied to popout windows as well
@@ -365,11 +375,25 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	// ------------------------------------------------------------------- UI
 
+	/** Open "Flashcards" views of Bases, refreshed when cards or reviews change. */
+	readonly baseViews = new Set<FlashcardsBaseView>();
+
 	notifyViews() {
 		this.refreshStatus();
 		for (const leaf of this.app.workspace.getLeavesOfType(REVIEW_VIEW)) {
 			if (leaf.view instanceof ReviewView) leaf.view.onIndexChanged();
 		}
+		for (const v of this.baseViews) v.refresh();
+	}
+
+	/** Suspended cards stay out of reviews and counts until unsuspended. */
+	async setSuspended(id: string, suspended: boolean) {
+		const r = this.data.cards[id];
+		if (!r || this.readOnly) return;
+		if (suspended) r.suspended = true;
+		else delete r.suspended;
+		await this.saveNow();
+		this.notifyViews();
 	}
 
 	refreshStatus() {

@@ -226,7 +226,9 @@ export class ReviewView extends ItemView {
 				? "All decks"
 				: scope.kind === "deck"
 					? scope.deck
-					: scope.path.split("/").pop()!.replace(/\.md$/, "");
+					: scope.kind === "files"
+						? scope.title
+						: scope.path.split("/").pop()!.replace(/\.md$/, "");
 		this.session = { scope, title, queue, learn: [], current: null, revealed: false, previews: null, undo: [], reviewed: 0 };
 		this.mode = "study";
 		this.next();

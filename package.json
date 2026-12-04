@@ -1,6 +1,6 @@
 {
   "name": "obsidian-flashcards",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Spaced-repetition flashcards marked up with invisible HTML tags inside ordinary Obsidian notes. Scheduling by FSRS (ts-fsrs, vendored as git submodule).",
   "main": "main.js",
   "private": true,
@@ -21,6 +21,8 @@
   ],
   "license": "MIT",
   "devDependencies": {
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.13",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.10.0",
     "esbuild": "^0.28.2",

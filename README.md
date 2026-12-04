@@ -147,6 +147,24 @@ undoing a deletion restores it.
   rating, <kbd>Esc</kbd> goes back.
 - Tap the note name above a card to open it at the card.
 
+### Card browser in Bases
+
+In any base (Obsidian's **Bases** core plugin), add a view and pick
+**Flashcards**. It lists every card in the notes the base matches, like Anki's
+browser:
+
+- search, and filter chips with counts: All · Due · New · Learning · Review · Suspended
+- sortable columns: question, deck, note, state, due, interval, FSRS difficulty, reviews, lapses
+- click a row for the rendered question and answer, **Open note**, and
+  **Suspend** / **Unsuspend** (suspended cards stay out of reviews)
+- **Study** reviews exactly the cards of this base (daily new-card limit applies)
+
+Filter and sort are saved in the `.base` file; the base's own filters decide
+which notes are included. On narrow screens the table becomes a list.
+
+In Live Preview, each start marker shows its card's question, also when the
+question comes from a callout title instead of a `title` attribute.
+
 ## Storage format
 
 Default location: `.obsidian/plugins/html-flashcards/review-data.json` (configurable).

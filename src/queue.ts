@@ -85,11 +85,17 @@ export interface Counts {
 	review: number;
 }
 
-export type Scope = { kind: "all" } | { kind: "deck"; deck: string } | { kind: "file"; path: string };
+export type Scope =
+	| { kind: "all" }
+	| { kind: "deck"; deck: string }
+	| { kind: "file"; path: string }
+	/** the notes of a base (Bases "Flashcards" view) */
+	| { kind: "files"; paths: ReadonlySet<string>; title: string };
 
 export function inScope(c: IndexedCard, s: Scope): boolean {
 	if (s.kind === "all") return true;
 	if (s.kind === "deck") return inDeck(c.deck, s.deck);
+	if (s.kind === "files") return s.paths.has(c.path);
 	return c.path === s.path;
 }
 
