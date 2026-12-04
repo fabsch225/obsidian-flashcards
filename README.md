@@ -135,6 +135,8 @@ undoing a deletion restores it.
 
 - Ribbon icon / command **Open decks**: deck list with new · learning · due
   counts, plus a shortcut for the note you were last in.
+- Status bar (desktop): **🗂 n due**, click to open the decks; can be hidden
+  with the setting *Hide due count in status bar*.
 - **Review all due cards** / **Review cards in current note** (the latter ignores
   the daily new-card limit).
 - **Insert card** / **Insert card section**: wrap the current selection in the

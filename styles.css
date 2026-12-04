@@ -314,6 +314,7 @@
 
 /* status bar */
 .hfc-status { cursor: pointer; }
+.hfc-status.hfc-hidden { display: none; }
 
 /* ------------------------------------------------------- markers in notes */
 

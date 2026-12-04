@@ -118,6 +118,7 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 		await this.saveData(this.settings);
 		this.scheduler = makeScheduler(this.settings);
 		this.applyMarkerVisibility();
+		this.refreshStatus();
 		if (rescan) this.debouncedFullScan();
 		else this.notifyViews();
 	}
@@ -398,6 +399,8 @@ export default class HtmlFlashcardsPlugin extends Plugin {
 
 	refreshStatus() {
 		if (!this.statusEl) return;
+		this.statusEl.toggleClass("hfc-hidden", this.settings.hideStatusBar);
+		if (this.settings.hideStatusBar) return;
 		const c = counts(this.allCards(), this.data, new Date(), { kind: "all" });
 		const due = c.learning + c.review;
 		this.statusEl.setText(`🗂 ${due} due`);

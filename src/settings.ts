@@ -11,6 +11,8 @@ export interface Settings extends SchedulerSettings {
 	folderDecks: FolderDeck[];
 	/** hide the card markers in Live Preview (Reading view always hides them) */
 	hideMarkersInEditor: boolean;
+	/** hide the "🗂 n due" item in the status bar (desktop) */
+	hideStatusBar: boolean;
 	newPerDay: number;
 	/** learning cards due within this many minutes are shown again in the same session */
 	learnAheadMinutes: number;
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	deckProperty: "flashcards-deck",
 	folderDecks: [],
 	hideMarkersInEditor: false,
+	hideStatusBar: false,
 	newPerDay: 20,
 	learnAheadMinutes: 20,
 	dataPath: "",
@@ -118,6 +121,16 @@ export class SettingsTab extends PluginSettingTab {
 			.addToggle((t) =>
 				t.setValue(p.settings.hideMarkersInEditor).onChange(async (v) => {
 					p.settings.hideMarkersInEditor = v;
+					await p.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Hide due count in status bar")
+			.setDesc("hide the \"🗂 n due\" item at the bottom of the window (desktop)")
+			.addToggle((t) =>
+				t.setValue(p.settings.hideStatusBar).onChange(async (v) => {
+					p.settings.hideStatusBar = v;
 					await p.saveSettings();
 				}),
 			);
